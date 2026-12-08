@@ -1,0 +1,186 @@
+/* Optimatch Sync: runs on league.poolplayers.com in the captain's own signed-in tab.
+   Reads division schedules, rosters and match pages the captain can already see, slowly,
+   and produces a sync file for the Optimatch app. Never reads or sends passwords or tokens. */
+(async () => {
+  if (window.__optSync) { window.__optSync.show(); return; }
+  if (!/poolplayers\.com$/.test(location.hostname)) { alert('Open your APA league site (league.poolplayers.com), sign in, then tap Optimatch Sync again.'); return; }
+  const AREA = location.pathname.split('/')[1];
+  if (!AREA || ['dashboard', 'member'].includes(AREA)) { alert('Open your league area first (tap your league under My Leagues), then tap Optimatch Sync again.'); return; }
+  const APP = 'https://jacobacantu.github.io/Optimatch/', KEY = 'optimatch.sync.' + AREA, PAUSE = 500, MONTHS = 12;
+  /* Timers run in a small worker so the sync keeps going when this tab is in the background (browsers slow page timers there). */
+  const sleep = (() => { try { const w = new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(e.data[0]),e.data[1])'], { type: 'text/javascript' }))); const waits = {}; let n = 0; w.onmessage = e => { const f = waits[e.data]; delete waits[e.data]; f && f(); }; return ms => new Promise(r => { const id = ++n; waits[id] = r; w.postMessage([id, ms]); }); } catch (e) { return ms => new Promise(r => setTimeout(r, ms)); } })();
+  let C; try { C = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { C = null; }
+  C = C || { area: AREA, codes: [], matches: {}, pending: {}, rosters: {}, sched: {} };
+  const saveC = () => { try { localStorage.setItem(KEY, JSON.stringify(C)); } catch (e) { log('Browser storage is full; keep this tab open until the sync finishes.'); } };
+
+  /* ---------- panel ---------- */
+  const P = document.createElement('div');
+  P.style.cssText = 'position:fixed;z-index:2147483647;right:12px;bottom:12px;width:min(380px,calc(100vw - 24px));max-height:80vh;overflow:auto;background:#fff;color:#14201a;border:2px solid #0f4d34;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);font:15px/1.4 system-ui,sans-serif;padding:14px';
+  document.body.appendChild(P);
+  const h = (t, a = {}, ...kids) => { const e = document.createElement(t); Object.assign(e, a); kids.forEach(k => e.append(k)); return e; };
+  const btn = (t, f, primary) => { const b = h('button', { textContent: t, onclick: f }); b.style.cssText = `min-height:40px;padding:0 14px;margin:6px 6px 0 0;border-radius:8px;border:1px solid #0f4d34;font:600 14px system-ui;cursor:pointer;background:${primary ? '#0f4d34' : '#fff'};color:${primary ? '#fff' : '#0f4d34'}`; return b; };
+  const title = h('div', { innerHTML: '<b style="font-size:17px">Optimatch Sync</b> <span style="color:#5d6b63">· ' + AREA + '</span>' });
+  const body = h('div'), logEl = h('div', { style: 'font-size:13px;color:#5d6b63;margin-top:8px;white-space:pre-wrap' });
+  const close = btn('✕', () => { P.style.display = 'none'; }); close.style.cssText += ';float:right;margin:0;min-height:30px;padding:0 10px';
+  P.append(close, title, body, logEl);
+  const log = t => { logEl.textContent = t; };
+  window.__optSync = { show: () => { P.style.display = ''; } };
+
+  /* ---------- hidden frame that browses the site like the captain would ---------- */
+  const fr = h('iframe'); fr.style.cssText = 'position:fixed;left:-4000px;top:0;width:1200px;height:900px;border:0'; document.body.appendChild(fr);
+  const loadFirst = src => new Promise(r => { fr.onload = r; fr.src = src; });
+  const doc = () => fr.contentDocument, W = () => fr.contentWindow;
+  async function go(path, ready, timeout = 20000) {
+    if (!doc() || !doc().body) return load(path, ready, timeout);
+    const before = doc().body.innerText;
+    W().history.pushState({}, '', path); W().dispatchEvent(new (W().PopStateEvent)('popstate', { state: {} }));
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeout) { await sleep(250); const d = doc(); if (d && d.body && d.body.innerText !== before && ready(d)) { await sleep(150); return true; } }
+    return false;
+  }
+  async function load(path, ready, timeout = 25000) {
+    for (let tries = 0; tries < 3; tries++) { await loadFirst(path); if (await waitFor(ready, timeout)) return true; await sleep(2000); }
+    return false;
+  }
+  async function waitFor(ready, timeout = 20000) { const t0 = Date.now(); while (Date.now() - t0 < timeout) { await sleep(250); try { if (doc() && doc().body && ready(doc())) return true; } catch (e) {} } return false; }
+
+  /* ---------- parsing (same rules as the app) ---------- */
+  const lines = t => t.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  function parseMatch(text) {
+    const L = lines(text.slice(text.indexOf('Matchup:'))); const tm = L.map(l => l.match(/^(.+?)\s*\((\d+)\)$/)).filter(Boolean);
+    const games = [];
+    for (let m = 0; m < L.length; m++) {
+      const mm = L[m].match(/^Match\s+(\d+)$/); if (!mm) continue; const sc = (L[m + 1] || '').match(/^(\d+)\/(\d+)\s*-\s*(\d+)\/(\d+)$/); if (!sc) continue;
+      if (L[m - 1] !== 'Pts Earned' || L[m - 3] !== 'SL') continue; const hP = +L[m - 2]; let hi = m - 5; if (L[hi] === 'LAG') hi--;
+      let ai = m + 5; const a = L[ai]; ai++; if (L[ai] === 'LAG') ai++;
+      games.push([L[hi], a, +sc[1], +sc[2], +sc[3], +sc[4], hP, +L[ai]]);
+    }
+    return { f: /PE\/PN/.test(text) || games.some(g => g[3] > 9 || g[5] > 9) ? '9' : '8', home: tm[0] && tm[0][1], away: tm[1] && tm[1][1], games };
+  }
+  function parseRosters(text) {
+    const L = lines(text), teams = {}, nums = {}; let cur = null;
+    for (let i = 0; i < L.length; i++) {
+      const m = L[i].match(/^(.+?)\s*\((\d{1,3})\)$/);
+      if (m && (/^Home:/i.test(L[i + 1] || '') || /^Player Name/i.test(L[i + 1] || '') || /^Player Name/i.test(L[i + 2] || ''))) { cur = m[1].trim(); teams[cur] = []; nums[+m[2]] = cur; continue; }
+      if (cur && /^#\d+$/.test(L[i + 1] || '')) { const s = (L[i + 2] || '').match(/^(\d|-)\b/); if (s) { teams[cur].push([L[i], s[1] === '-' ? null : +s[1]]); i += 2; } }
+    }
+    return { teams, nums };
+  }
+  const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const today = ymd(new Date()), since = (() => { const d = new Date(); d.setMonth(d.getMonth() - MONTHS); return ymd(d); })();
+
+  /* ---------- step 1: choose divisions ---------- */
+  log('Loading your league\'s divisions…');
+  await loadFirst('/' + AREA + '/divisions');
+  await waitFor(d => d.querySelector('select') && d.querySelectorAll('a[href*="/divisions/"]').length);
+  const sel = doc().querySelector('select');
+  const sessions = [...sel.options].map(o => ({ v: o.value, name: o.textContent.replace(/\(Current Session\)/, '').trim() }));
+  const divLinks = () => [...doc().querySelectorAll('a[href*="/divisions/"]')].map(a => { const m = a.getAttribute('href').match(/\/divisions\/(\d+)/), c = a.textContent.match(/\((\d+)\)\s*$/); return m ? { id: m[1], name: a.textContent.trim(), code: c ? c[1] : a.textContent.trim() } : null; }).filter(Boolean);
+  const pickSession = async v => { if (doc().querySelector('select').value === v && divLinks().length) return; const s = Object.getOwnPropertyDescriptor(W().HTMLSelectElement.prototype, 'value').set; const before = divLinks().map(x => x.id).join(); s.call(doc().querySelector('select'), v); doc().querySelector('select').dispatchEvent(new (W().Event)('change', { bubbles: true })); await waitFor(() => { const now = divLinks().map(x => x.id).join(); return now && now !== before; }, 10000); await sleep(600); };
+  /* divisions of the last five sessions (a year and more), read from this one page by switching sessions */
+  const bySession = [];
+  for (const s of sessions.slice(0, Math.min(5, window.__optSyncSessions || 5))) { log(`Loading divisions: ${s.name}…`); await pickSession(s.v); bySession.push({ s, divs: divLinks() }); }
+  const current = []; bySession.slice(0, 2).forEach(x => x.divs.forEach(d => { if (!current.find(c => c.code === d.code)) current.push(d); }));
+  const useful = current.filter(d => !/doubles|masters|baddies/i.test(d.name));
+
+  C.loaded = C.loaded || {};
+  useful.sort((a, b) => a.name.localeCompare(b.name));
+  body.innerHTML = '<p style="margin:8px 0"><b>Which division do you want to load?</b> Pick one. You can come back and load another one any time.</p>';
+  const filter = h('input', { type: 'search', placeholder: 'Filter: day, place, 8B or 9B…' }); filter.style.cssText = 'width:100%;box-sizing:border-box;min-height:40px;padding:0 10px;border:1px solid #b9c4bd;border-radius:8px;font:15px system-ui;margin-bottom:6px';
+  const box = h('div', { style: 'max-height:36vh;overflow:auto;border:1px solid #d8ded9;border-radius:8px;padding:6px' });
+  useful.forEach(d => { const done = C.loaded[d.code]; box.append(h('label', { style: 'display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid #eef1ee' }, h('input', { type: 'radio', name: 'optdiv', checked: C.codes[0] === d.code, value: d.code }), h('span', { textContent: d.name + (done ? '  ✓ loaded ' + done : '') }))); });
+  filter.oninput = () => { const q = filter.value.toLowerCase(); box.querySelectorAll('label').forEach(l => { l.style.display = l.textContent.toLowerCase().includes(q) ? '' : 'none'; }); };
+  const est = h('p', { style: 'font-size:13px;color:#5d6b63;margin:6px 0 0' });
+  const upd = () => { const c = (box.querySelector('input:checked') || {}).value; est.textContent = !c ? 'Nothing picked yet.' : C.loaded[c] ? 'Already loaded: this only reads matches played since then (a minute or two).' : 'First time for this division: about 15 minutes (the past 12 months). Keep this page open; your screen stays on while it works.'; };
+  box.onchange = upd; upd();
+  body.append(filter, box, est, btn('Load this division', () => run(), true));
+  if (Object.keys(C.matches).length) body.append(btn('Get sync file from last run', finish));
+
+  /* ---------- step 2: crawl ---------- */
+  let stop = false, running = false, lock = null;
+  const wake = async () => { try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) {} };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) wake(); });
+  async function run() {
+    C.codes = [...box.querySelectorAll('input:checked')].map(i => i.value); if (!C.codes.length) { log('Pick a division first.'); return; }
+    running = true; await wake();
+    saveC(); body.innerHTML = ''; const bar = h('div', { style: 'height:10px;background:#e7ece8;border-radius:6px;overflow:hidden;margin:8px 0' }, h('div', { style: 'height:100%;width:0;background:#0f4d34' }));
+    body.append(bar, btn('Pause', () => { stop = true; log('Pausing after this page… Tap Optimatch Sync again later to continue.'); }), btn('Get sync file now', finish));
+    const setBar = f => { bar.firstChild.style.width = Math.round(f * 100) + '%'; };
+    /* schedules and rosters, session by session, until sessions are older than the window */
+    for (const { s, divs: all } of bySession) {
+      if (stop) break;
+      const divs = all.filter(d => C.codes.includes(d.code)); let anyInWindow = false;
+      for (const d of divs) {
+        if (stop) break;
+        log(`${s.name}: reading ${d.name} schedule…`);
+        const done = C.sched[d.id] && C.sched[d.id].complete;
+        if (!done) {
+          if (!await load(`/${AREA}/divisions/${d.id}/schedule`, x => [...x.querySelectorAll('tr')].some(e => /^\d+\s+\d{1,2}\/\d{2}\/\d{2}/.test(e.innerText.trim())))) { log(`Couldn't open ${d.name} (${s.name}); skipping it.`); continue; }
+          await sleep(500);
+          const ids = new Map(), dates = {}, weeks = [];
+          const vis = () => [...doc().querySelectorAll('a[href*="/match/"]')].map(a => { const m = a.getAttribute('href').match(/\/match\/(\d+)/); return m ? [m[1], a.textContent.trim()] : null; }).filter(Boolean);
+          const key = () => vis().map(x => x[0]).sort().join();
+          const seenWk = new Set(), rows = [...doc().querySelectorAll('tr')].filter(e => { const t = e.innerText.trim(), m = t.match(/^(\d+)\s+(\d{1,2}\/\d{2}\/\d{2})/); if (!m || e.querySelector('tr') || seenWk.has(m[2])) return false; seenWk.add(m[2]); return true; });
+          for (const r of rows) {
+            const m = r.innerText.trim().match(/^(\d+)\s+(\d{1,2})\/(\d{2})\/(\d{2})/); const rowDate = '20' + m[4] + '-' + m[2].padStart(2, '0') + '-' + m[3];
+            const pairs = [...r.querySelectorAll('*')].filter(x => !x.children.length && /^\d+-\d+$/.test(x.textContent.trim())).map(x => x.textContent.trim().split('-').map(Number));
+            weeks.push({ wk: m[1], date: rowDate, pairs });
+            if (rowDate >= today || rowDate < since) continue; /* only played weeks need their match pages */
+            let before = key(); r.click(); for (let t = 0; t < 12 && key() === before; t++) await sleep(250); await sleep(200);
+            if (!vis().length) { before = key(); r.click(); for (let t = 0; t < 12 && key() === before; t++) await sleep(250); await sleep(200); } /* that week was open and just closed: reopen it */
+            for (const [id, t] of vis()) { ids.set(id, t); dates[id] = rowDate; }
+          }
+          const sched = [];
+          for (const [id, t] of ids) { const codes = [...t.matchAll(/\((\d+)\)/g)].map(x => x[1]); sched.push({ id, date: dates[id] || '', hc: codes[0] || '', ac: codes[1] || '' }); }
+          const allPast = weeks.length > 0 && weeks.every(w => w.date < today);
+          C.sched[d.id] = { session: s.name, division: d.name, code: d.code, weeks, matches: sched, complete: allPast };
+          await load(`/${AREA}/divisions/${d.id}/rosters`, x => /Player Name/.test(x.body.innerText));
+          C.rosters[d.id] = Object.assign({ session: s.name, division: d.name, code: d.code }, parseRosters(doc().body.innerText));
+          saveC(); await sleep(PAUSE);
+        }
+        if (C.sched[d.id].weeks.some(w => w.date >= since)) anyInWindow = true;
+        for (const m of C.sched[d.id].matches) { if (m.date && m.date >= since && m.date < today && !C.matches[m.id]) C.pending[m.id] = { div: d.id, date: m.date }; }
+      }
+      if (!anyInWindow && divs.length) break;
+    }
+    saveC();
+    /* match pages */
+    const codeOf = id => (C.sched[C.pending[id].div] || {}).code;
+    const todo = Object.keys(C.pending).filter(id => !C.matches[id] && C.codes.includes(codeOf(id))).slice(0, window.__optSyncLimit || Infinity); let n = 0; const t0 = Date.now();
+    for (const id of todo) {
+      if (stop) break;
+      const ok = await go(`/${AREA}/match/${id}`, d => /MATCH BREAKOUT/.test(d.body.innerText) && /Pts Earned|Forfeit|FORFEIT/.test(d.body.innerText));
+      if (ok) { const p = parseMatch(doc().body.innerText); C.matches[id] = Object.assign(p, C.pending[id]); }
+      delete C.pending[id]; n++;
+      if (n % 10 === 0) saveC();
+      const left = (Date.now() - t0) / n * (todo.length - n);
+      setBar(n / todo.length); log(`Read ${n} of ${todo.length} matches. About ${Math.ceil(left / 60000)} min left.`);
+      await sleep(PAUSE);
+    }
+    saveC();
+    running = false; try { lock && lock.release(); } catch (e) {}
+    if (!stop) { C.codes.forEach(c => { C.loaded[c] = today; }); saveC(); setBar(1); finish(); } else { stop = false; body.append(btn('Resume', () => run(), true)); }
+  }
+
+  /* ---------- step 3: hand the data to the app ---------- */
+  function finish() {
+    const out = { optimatch: 'sync', v: 1, area: AREA, generated: new Date().toISOString(), matches: C.matches, rosters: C.rosters, sched: C.sched };
+    const json = JSON.stringify(out), kb = Math.round(json.length / 1024);
+    body.innerHTML = `<p style="margin:8px 0">Done: ${Object.keys(C.matches).length} matches and ${Object.keys(C.rosters).length} division rosters (${kb} KB). Tap Send to Optimatch, or copy or download it and add it on Optimatch\'s Team tab.</p>`;
+    const ta = h('textarea', { value: json, readOnly: true }); ta.style.cssText = 'width:100%;height:70px;font-size:11px';
+    const send = btn('Send to Optimatch', () => {
+      try { navigator.clipboard.writeText(json).catch(() => {}); } catch (e) {}
+      const w = window.open(APP + '#team', 'optimatch'); if (!w) { log('Your browser blocked the new tab. Use Copy sync file instead.'); return; }
+      const ready = e => { if (e.source === w && e.data === 'optimatch-ready') { w.postMessage({ optimatchSync: json }, new URL(APP).origin); window.removeEventListener('message', ready); log('Sent. Finish in the Optimatch tab: pick your team and tap Import.'); } };
+      window.addEventListener('message', ready); log('Opening Optimatch…');
+    }, true);
+    body.append(ta, send,
+      btn('Copy sync file', async () => { try { await navigator.clipboard.writeText(json); log('Copied. Paste it into Optimatch.'); } catch (e) { ta.select(); document.execCommand('copy'); log('Copied.'); } }, true),
+      btn('Download sync file', () => { const a = h('a', { href: URL.createObjectURL(new Blob([json], { type: 'application/json' })), download: `optimatch-sync-${AREA}-${today}.json` }); document.body.append(a); a.click(); a.remove(); }));
+    log('Your APA password is never read or sent anywhere. This file only holds match results and rosters.');
+  }
+  window.__optSync.run = run; window.__optSync.cache = () => C;
+  if (window.__optSyncAuto) { box.querySelectorAll('input').forEach(i => { i.checked = window.__optSyncAuto.includes(i.value); }); run(); } /* test hook */
+  log('Ready.');
+})();
