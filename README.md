@@ -1,6 +1,6 @@
 # Optimatch
 
-Put-up planner for pool league team captains: https://jacobacantu.github.io/optimatch/
+Put-up planner for pool league team captains: https://jacobacantu.github.io/Optimatch/
 
 - Each phone or tablet keeps its own data (no login). Move a team between devices with Team → team file.
 - "Sync from the APA site" bookmark reads your league's past year of matches from your own signed-in league page.
