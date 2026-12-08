@@ -7,6 +7,7 @@
 <meta name="claude:search" content="A pool league put-up planner for team captains. Set up a team by pasting the league's roster and schedule pages, pick the night's opponent and who showed up, and it recommends who to put up each game under the 23 skill-level cap, for regular season or playoffs. Captains record each game's result, which retrains the win-chance model and tracks playoff eligibility. Felt-green phone-first layout with tabs for match night, results, matchups and team setup.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f4d34">
+<script src="vendor/supabase.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -114,6 +115,7 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
 
 <section class="view" id="v-team"><div class="cols">
  <div>
+  <div class="card" id="acct" hidden><h2>Your account</h2><div id="acctBody"></div><p class="small" id="acctMsg" role="status"></p></div>
   <div class="card"><h2>Load your league from the APA site</h2>
   <p class="small mute">Optimatch reads results from the APA website while you're signed in there. It never sees your APA password. Load one division at a time; the first load of a division takes about 15 minutes, and weekly updates take a minute or two.</p>
   <h3>One-time setup: add the Optimatch Sync bookmark</h3>
@@ -193,7 +195,7 @@ const newSpace=(name)=>({id:'t'+Date.now().toString(36)+Math.random().toString(3
 let LOCAL={ui:{},spaces:{}};try{LOCAL=Object.assign(LOCAL,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 const S=Object.assign({space:null,fmt:'8',mode:'rs',first:'us',target:.35,cap:23,opp:{},avail:{},picks:{}},LOCAL.ui||{});
 let SPACES=LOCAL.spaces||{}, shared=false, db=null, unsub=[];
-const writeLocal=()=>{try{localStorage.setItem(LS,JSON.stringify({ui:S,spaces:shared?(LOCAL.spaces||{}):SPACES}))}catch(e){}};
+const writeLocal=()=>{try{localStorage.setItem(LS,JSON.stringify({ui:S,spaces:shared?(LOCAL.spaces||{}):SPACES}))}catch(e){}if(typeof schedulePush==='function')schedulePush();};
 const SP=()=>SPACES[S.space]||null;
 const key=s=>String(s).replace(/[\/.#$\[\]]/g,'_');
 async function put(path,val){ // path relative to the space
@@ -525,6 +527,51 @@ function applySync(){const o=SYNCED;if(!o)return '';
   const set=Object.entries(choice).map(([f,c])=>`${esc(c.team)} (${f}-Ball, ${sp.formats[f].sched.filter(w=>w.week!=='P').length} weeks)`).join(' and ');
   return `<p class="ok">Imported ${nHist} matches into history${nRes?` and ${nRes} of your results this session`:''}.${nDup?` ${nDup} were already in, skipped.`:''}${nSkip?` ${nSkip} games had no skill level and were left out.`:''}${set?` Set up ${set}.`:''} The model has been retrained on ${MODEL['8'].n+MODEL['9'].n} games.</p>`;}
 
+/* ---------- accounts and cloud storage (Supabase): each person sees only their own teams ---------- */
+const SUPA={"url": "https://iyaggavxivxygrglhczj.supabase.co", "key": "sb_publishable_kUyXRHrq7Qv_ES_raca1ZQ_rj2dxftT"};
+let sb=null,user=null,cloudHash={},pushT=null,otpEmail='',acctMode='';
+const hashOf=sp=>{const t=JSON.stringify(Object.assign({},sp,{savedAt:0}));let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h+':'+t.length;};
+function schedulePush(){if(!user)return;clearTimeout(pushT);pushT=setTimeout(cloudPush,1500);}
+async function cloudPush(){if(!user||!sb)return;const rows=[];
+  for(const[id,sp]of Object.entries(SPACES)){const h=hashOf(sp);if(cloudHash[id]!==h){sp.savedAt=new Date().toISOString();rows.push({user_id:user.id,space_id:id,data:sp,updated_at:sp.savedAt});cloudHash[id]=h;}}
+  if(!rows.length)return;$('#status').textContent='Saving to your account…';
+  const {error}=await sb.from('optimatch_spaces').upsert(rows);
+  if(error){rows.forEach(r=>delete cloudHash[r.space_id]);$('#status').textContent='Not saved to your account yet (will retry)';const m=$('#acctMsg');if(m)m.textContent='Account storage problem: '+error.message;setTimeout(schedulePush,30000);}else $('#status').textContent='Saved to your account';}
+async function cloudPull(){if(!user||!sb)return;const {data,error}=await sb.from('optimatch_spaces').select('space_id,data,updated_at');
+  if(error){$('#status').textContent='Could not reach your account';const m=$('#acctMsg');if(m)m.textContent='Account storage problem: '+error.message;return;}let changed=false;
+  for(const r of data||[]){const loc=SPACES[r.space_id],rd=r.data||{};
+    if(!loc||(loc.savedAt||'')<(rd.savedAt||r.updated_at||'')){SPACES[r.space_id]=rd;changed=true;}
+    cloudHash[r.space_id]=hashOf(rd);}
+  if(!SPACES[S.space])S.space=Object.keys(SPACES)[0]||null;
+  if(changed){refit();renderAll();}writeLocal();$('#status').textContent='Synced with your account';}
+async function cloudDelete(id){delete cloudHash[id];if(user&&sb)try{await sb.from('optimatch_spaces').delete().eq('space_id',id);}catch(e){}}
+function renderAccount(){const box=$('#acct');if(!sb){box.hidden=true;return;}box.hidden=false;const b=$('#acctBody');
+  if(user&&acctMode!=='recover'){b.innerHTML=`<p>Signed in as <b>${esc(user.email||'')}</b>. Your teams save to your account and show up on every phone, tablet or computer where you sign in.</p><div class="row"><button class="btn ghost" id="acctOut">Sign out on this device</button></div>`;
+    $('#acctOut').onclick=async()=>{const x=$('#acctOut');if(x.dataset.armed!=='1'){x.dataset.armed='1';x.textContent='Tap again: removes teams from this device (they stay in your account)';return;}
+      clearTimeout(pushT);await cloudPush();await sb.auth.signOut();SPACES={};S.space=null;cloudHash={};writeLocal();refit();renderAll();renderAccount();$('#acctMsg').textContent='Signed out.';};}
+  else if(acctMode==='recover'){b.innerHTML=`<p>Choose a new password.</p><label for="acctNew">New password</label><input id="acctNew" type="password" autocomplete="new-password"><div class="row"><button class="btn" id="acctSet">Save password</button></div>`;
+    $('#acctSet').onclick=async()=>{const pw=$('#acctNew').value;if(pw.length<8){$('#acctMsg').textContent='Use at least 8 characters.';return;}const {error}=await sb.auth.updateUser({password:pw});$('#acctMsg').textContent=error?'Could not save: '+error.message:'Password saved.';if(!error){acctMode='';renderAccount();}};}
+  else{const up=acctMode==='signup';b.innerHTML=`<p>${up?'Create an account so your teams follow you to every device.':'Sign in so your teams follow you to every phone, tablet or computer.'}</p>
+    <label for="acctEmail">Email</label><input id="acctEmail" type="email" autocomplete="email" placeholder="you@example.com" value="${esc(otpEmail)}">
+    <label for="acctPw">Password</label><input id="acctPw" type="password" autocomplete="${up?'new-password':'current-password'}">
+    <div class="row"><button class="btn" id="acctGo">${up?'Create account':'Sign in'}</button><button class="btn ghost" id="acctSwitch">${up?'I already have an account':'Create an account'}</button>${up?'':'<button class="btn ghost" id="acctForgot">Forgot password</button>'}</div>`;
+    const vals=()=>{const e=$('#acctEmail').value.trim(),pw=$('#acctPw').value;otpEmail=e;if(!/^\S+@\S+\.\S+$/.test(e)){$('#acctMsg').textContent='Type your email address.';return null;}return {e,pw};};
+    $('#acctSwitch').onclick=()=>{acctMode=up?'':'signup';$('#acctMsg').textContent='';renderAccount();};
+    if(!up)$('#acctForgot').onclick=async()=>{const v=vals();if(!v)return;const {error}=await sb.auth.resetPasswordForEmail(v.e,{redirectTo:location.origin+location.pathname+'#team'});
+      $('#acctMsg').textContent=error?'Could not send: '+error.message:'Check your email for a reset link. It opens Optimatch, where you choose a new password.';};
+    $('#acctGo').onclick=async()=>{const v=vals();if(!v)return;if(v.pw.length<(up?8:1)){$('#acctMsg').textContent=up?'Use a password of at least 8 characters.':'Type your password.';return;}
+      $('#acctMsg').textContent=up?'Creating your account…':'Signing in…';
+      if(up){const {data,error}=await sb.auth.signUp({email:v.e,password:v.pw,options:{emailRedirectTo:location.origin+location.pathname+'#team'}});
+        if(error){$('#acctMsg').textContent='Could not create the account: '+error.message;return;}
+        if(!data.session){acctMode='';renderAccount();$('#acctMsg').textContent='Almost done: open the email from Supabase and tap the confirm link, then come back here and sign in.';}else $('#acctMsg').textContent='';}
+      else{const {error}=await sb.auth.signInWithPassword({email:v.e,password:v.pw});$('#acctMsg').textContent=error?(/confirm/i.test(error.message)?'Confirm your email first: tap the link in the email from Supabase, then sign in.':'Could not sign in: '+error.message):'';}};}}
+async function cloudInit(){if(!SUPA||!SUPA.url||!window.supabase)return;
+  sb=window.supabase.createClient(SUPA.url,SUPA.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  const {data}=await sb.auth.getSession();user=data.session?.user||null;renderAccount();
+  sb.auth.onAuthStateChange((ev,ses)=>{const was=user;user=ses?.user||null;if(ev==='PASSWORD_RECOVERY'){acctMode='recover';location.hash='team';}renderAccount();if(user&&(!was||was.id!==user.id)){cloudPull().then(()=>schedulePush());}});
+  if(user){await cloudPull();schedulePush();}
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&user)cloudPull();});}
+
 /* ---------- shell ---------- */
 const segOn=(id,v)=>document.querySelectorAll(id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
 function seg(id,set){document.querySelectorAll(id+' button').forEach(b=>b.onclick=()=>{set(b.dataset.v);writeLocal();renderAll();});}
@@ -558,7 +605,7 @@ function init(){
   $('#spaceNew').onclick=async()=>{const n=$('#spaceName').value.trim();if(!n){$('#spaceMsg').textContent='Type a team name first.';return;}const sp=newSpace(n);SPACES[sp.id]=sp;S.space=sp.id;$('#spaceName').value='';
     try{await put('meta');}catch(e){}writeLocal();subscribeSpace();refit();renderAll();$('#spaceMsg').textContent=`Created "${n}". Now load its rosters and schedule.`;};
   $('#spaceDel').onclick=async()=>{const sp=SP(),b=$('#spaceDel');if(!sp)return;if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent=`Tap again to delete "${sp.name}"`;return;}
-    b.dataset.armed='';b.textContent='Delete team in use';delete SPACES[sp.id];if(shared){try{for(const id of Object.keys(sp.results))await db.doc('spaces/'+sp.id+'/results/'+id).delete();await db.doc('spaces/'+sp.id).delete();}catch(e){}}
+    b.dataset.armed='';b.textContent='Delete team in use';delete SPACES[sp.id];cloudDelete(sp.id);if(shared){try{for(const id of Object.keys(sp.results))await db.doc('spaces/'+sp.id+'/results/'+id).delete();await db.doc('spaces/'+sp.id).delete();}catch(e){}}
     S.space=Object.keys(SPACES)[0]||null;writeLocal();subscribeSpace();refit();renderAll();$('#spaceMsg').textContent='Deleted.';};
   $('#exp').onclick=async()=>{try{await navigator.clipboard.writeText(exportText());$('#impMsg').textContent='Team file copied. Paste it into a message or note.';}catch(e){$('#impText').value=exportText();$('#impMsg').textContent='Copying was blocked, so the team file is in the box below: select it and copy.';}};
   $('#expDl').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([exportText()],{type:'application/json'}));a.download=(SP()?.name||'team').replace(/[^\w-]+/g,'-')+'.optimatch.json';document.body.appendChild(a);a.click();a.remove();}catch(e){$('#impMsg').textContent='Downloads are blocked here. Use Copy team file instead.';}};
@@ -577,7 +624,7 @@ function init(){
     location.hash='team';showSync(e.data.optimatchSync);setTimeout(()=>$('#syncMsg').scrollIntoView({block:'center'}),100);});
   if(window.opener)try{window.opener.postMessage('optimatch-ready','*');}catch(e){}
   $('#impMatch').onclick=()=>{$('#matchMsg').innerHTML=importMatches($('#pMatch').value);};
-  window.addEventListener('hashchange',route);route();renderAll();connect();}
+  window.addEventListener('hashchange',route);route();renderAll();connect();cloudInit();}
 
 /* ---------- shared sync (Claude page database) ---------- */
 function subscribeSpace(){unsub.forEach(u=>{try{u()}catch(e){}});unsub=[];const sp=SP();if(!shared||!sp)return;
