@@ -1,7 +1,7 @@
 /* Optimatch Sync: runs on league.poolplayers.com in the captain's own signed-in tab.
    Reads division schedules, rosters and match pages the captain can already see, slowly,
    and produces a sync file for the Optimatch app. Never reads or sends passwords or tokens. */
-(async () => {
+(async () => { try {
   if (window.__optSync) { window.__optSync.show(); return; }
   if (!/poolplayers\.com$/.test(location.hostname)) { alert('Open your APA league site (league.poolplayers.com), sign in, then tap Optimatch Sync again.'); return; }
   const AREA = location.pathname.split('/')[1];
@@ -25,6 +25,7 @@
   P.append(close, title, body, logEl);
   const log = t => { logEl.textContent = t; };
   window.__optSync = { show: () => { P.style.display = ''; } };
+  const fail = msg => { body.innerHTML = ''; log(msg); window.__optSync = null; try { fr.remove(); } catch (e) {} };
 
   /* ---------- hidden frame that browses the site like the captain would ---------- */
   const fr = h('iframe'); fr.style.cssText = 'position:fixed;left:-4000px;top:0;width:1200px;height:900px;border:0'; document.body.appendChild(fr);
@@ -71,9 +72,10 @@
   const today = ymd(new Date()), since = (() => { const d = new Date(); d.setMonth(d.getMonth() - MONTHS); return ymd(d); })();
 
   /* ---------- step 1: choose divisions ---------- */
-  log('Loading your league\'s divisions…');
+  log('Loading your league\'s divisions… (up to a minute)');
   await loadFirst('/' + AREA + '/divisions');
-  await waitFor(d => d.querySelector('select') && d.querySelectorAll('a[href*="/divisions/"]').length);
+  const gotDivs = await waitFor(d => d.querySelector('select') && d.querySelectorAll('a[href*="/divisions/"]').length, 45000);
+  if (!gotDivs) { fail("Couldn't read your league's divisions list. Make sure you're signed in on this site and the page has finished loading, then tap Optimatch Sync again."); return; }
   const sel = doc().querySelector('select');
   const sessions = [...sel.options].map(o => ({ v: o.value, name: o.textContent.replace(/\(Current Session\)/, '').trim() }));
   const divLinks = () => [...doc().querySelectorAll('a[href*="/divisions/"]')].map(a => { const m = a.getAttribute('href').match(/\/divisions\/(\d+)/), c = a.textContent.match(/\((\d+)\)\s*$/); return m ? { id: m[1], name: a.textContent.trim(), code: c ? c[1] : a.textContent.trim() } : null; }).filter(Boolean);
@@ -183,4 +185,5 @@
   window.__optSync.run = run; window.__optSync.cache = () => C;
   if (window.__optSyncAuto) { box.querySelectorAll('input').forEach(i => { i.checked = window.__optSyncAuto.includes(i.value); }); run(); } /* test hook */
   log('Ready.');
+} catch (e) { window.__optSync = null; const p = document.createElement('div'); p.style.cssText = 'position:fixed;z-index:2147483647;left:12px;right:12px;bottom:12px;background:#fff;color:#14201a;border:2px solid #a33;border-radius:12px;padding:14px;font:15px system-ui'; p.textContent = 'Optimatch Sync hit a problem: ' + (e && e.message || e) + '. Reload this page and tap Optimatch Sync again. If it keeps happening, send this message to your captain.'; p.onclick = () => p.remove(); document.body.appendChild(p); }
 })();
