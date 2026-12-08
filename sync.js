@@ -25,6 +25,7 @@
   P.append(close, title, body, logEl);
   const log = t => { logEl.textContent = t; };
   window.__optSync = { show: () => { P.style.display = ''; } };
+  const D = [], diag = (step, info) => { let snip = ''; try { snip = (fr.contentDocument && fr.contentDocument.body ? fr.contentDocument.body.innerText : '').replace(/\s+/g, ' ').slice(0, 240); } catch (e) {} D.push({ step, info, page: (() => { try { return fr.contentWindow.location.pathname; } catch (e) { return ''; } })(), snip }); };
   const fail = msg => { body.innerHTML = ''; log(msg); window.__optSync = null; try { fr.remove(); } catch (e) {} };
 
   /* ---------- hidden frame that browses the site like the captain would ---------- */
@@ -85,6 +86,7 @@
   for (const s of sessions.slice(0, Math.min(5, window.__optSyncSessions || 5))) { log(`Loading divisions: ${s.name}…`); await pickSession(s.v); bySession.push({ s, divs: divLinks() }); }
   const current = []; bySession.slice(0, 2).forEach(x => x.divs.forEach(d => { if (!current.find(c => c.code === d.code)) current.push(d); }));
   const useful = current.filter(d => !/doubles|masters|baddies/i.test(d.name));
+  diag('divisions', { lang: document.documentElement.lang, nav: navigator.language, ua: navigator.userAgent.slice(0, 90), sessions: sessions.map(x => x.name).slice(0, 5), perSession: bySession.map(x => x.divs.length), useful: useful.length });
 
   C.loaded = C.loaded || {};
   useful.sort((a, b) => a.name.localeCompare(b.name));
@@ -113,12 +115,13 @@
     for (const { s, divs: all } of bySession) {
       if (stop) break;
       const divs = all.filter(d => C.codes.includes(d.code)); let anyInWindow = false;
+      if (!divs.length) diag('not in session', { session: s.name, codes: C.codes });
       for (const d of divs) {
         if (stop) break;
         log(`${s.name}: reading ${d.name} schedule…`);
         const done = C.sched[d.id] && C.sched[d.id].complete;
         if (!done) {
-          if (!await load(`/${AREA}/divisions/${d.id}/schedule`, x => [...x.querySelectorAll('tr')].some(e => /^\d+\s+\d{1,2}\/\d{2}\/\d{2}/.test(e.innerText.trim())))) { log(`Couldn't open ${d.name} (${s.name}); skipping it.`); continue; }
+          if (!await load(`/${AREA}/divisions/${d.id}/schedule`, x => [...x.querySelectorAll('tr')].some(e => /^\d+\s+\d{1,2}\/\d{2}\/\d{2}/.test(e.innerText.trim())), 30000)) { diag('schedule failed', { div: d.name, session: s.name, rows: doc() ? doc().querySelectorAll('tr').length : -1 }); log(`Couldn't open ${d.name} (${s.name}); skipping it.`); continue; }
           await sleep(500);
           const ids = new Map(), dates = {}, weeks = [];
           const vis = () => [...doc().querySelectorAll('a[href*="/match/"]')].map(a => { const m = a.getAttribute('href').match(/\/match\/(\d+)/); return m ? [m[1], a.textContent.trim()] : null; }).filter(Boolean);
@@ -139,6 +142,7 @@
           C.sched[d.id] = { session: s.name, division: d.name, code: d.code, weeks, matches: sched, complete: allPast };
           await load(`/${AREA}/divisions/${d.id}/rosters`, x => /Player Name/.test(x.body.innerText));
           C.rosters[d.id] = Object.assign({ session: s.name, division: d.name, code: d.code }, parseRosters(doc().body.innerText));
+          diag('division read', { div: d.name, session: s.name, weeks: weeks.length, matchLinks: sched.length, teams: Object.keys(C.rosters[d.id].teams).length });
           saveC(); await sleep(PAUSE);
         }
         if (C.sched[d.id].weeks.some(w => w.date >= since)) anyInWindow = true;
@@ -153,7 +157,7 @@
     for (const id of todo) {
       if (stop) break;
       const ok = await go(`/${AREA}/match/${id}`, d => /MATCH BREAKOUT/.test(d.body.innerText) && /Pts Earned|Forfeit|FORFEIT/.test(d.body.innerText));
-      if (ok) { const p = parseMatch(doc().body.innerText); C.matches[id] = Object.assign(p, C.pending[id]); }
+      if (ok) { const p = parseMatch(doc().body.innerText); C.matches[id] = Object.assign(p, C.pending[id]); if (!p.games.length && D.filter(x => x.step === 'match unreadable').length < 2) diag('match unreadable', { id }); } else if (D.filter(x => x.step === 'match timeout').length < 2) diag('match timeout', { id });
       delete C.pending[id]; n++;
       if (n % 10 === 0) saveC();
       const left = (Date.now() - t0) / n * (todo.length - n);
@@ -162,13 +166,19 @@
     }
     saveC();
     running = false; try { lock && lock.release(); } catch (e) {}
-    if (!stop) { C.codes.forEach(c => { C.loaded[c] = today; }); saveC(); setBar(1); finish(); } else { stop = false; body.append(btn('Resume', () => run(), true)); }
+    if (!stop) { C.codes.forEach(c => { if (Object.values(C.matches).some(m => (C.sched[m.div] || {}).code === c)) C.loaded[c] = today; }); saveC(); setBar(1); finish(); } else { stop = false; body.append(btn('Resume', () => run(), true)); }
   }
 
   /* ---------- step 3: hand the data to the app ---------- */
   function finish() {
     const out = { optimatch: 'sync', v: 1, area: AREA, generated: new Date().toISOString(), matches: C.matches, rosters: C.rosters, sched: C.sched };
     const json = JSON.stringify(out), kb = Math.round(json.length / 1024);
+    const report = JSON.stringify({ optimatchReport: 1, area: AREA, codes: C.codes, D }, null, 1);
+    if (!Object.keys(C.matches).length) {
+      body.innerHTML = '<p style="margin:8px 0"><b>Nothing was read.</b> Something on this page looked different from what Optimatch expects. Tap <b>Copy problem report</b> and send it to whoever set up Optimatch for you. It holds no password, just what each step saw.</p>';
+      body.append(btn('Copy problem report', async () => { try { await navigator.clipboard.writeText(report); log('Report copied.'); } catch (e) { const t = h('textarea', { value: report }); t.style.cssText = 'width:100%;height:120px'; body.append(t); t.select(); log('Select the text above and copy it.'); } }, true), btn('Start over', () => { window.__optSync = null; P.remove(); try { fr.remove(); } catch (e) {} }));
+      log(''); return;
+    }
     body.innerHTML = `<p style="margin:8px 0">Done: ${Object.keys(C.matches).length} matches and ${Object.keys(C.rosters).length} division rosters (${kb} KB). Tap Send to Optimatch, or copy or download it and add it on Optimatch\'s Team tab.</p>`;
     const ta = h('textarea', { value: json, readOnly: true }); ta.style.cssText = 'width:100%;height:70px;font-size:11px';
     const send = btn('Send to Optimatch', () => {
