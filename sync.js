@@ -177,7 +177,9 @@
     if (!Object.keys(C.matches).length) {
       body.innerHTML = '<p style="margin:8px 0"><b>Nothing was read.</b> Something on this page looked different from what Optimatch expects. Tap <b>Copy problem report</b> and send it to whoever set up Optimatch for you. It holds no password, just what each step saw.</p>';
       body.append(btn('Copy problem report', async () => { try { await navigator.clipboard.writeText(report); log('Report copied.'); } catch (e) { const t = h('textarea', { value: report }); t.style.cssText = 'width:100%;height:120px'; body.append(t); t.select(); log('Select the text above and copy it.'); } }, true), btn('Start over', () => { window.__optSync = null; P.remove(); try { fr.remove(); } catch (e) {} }));
-      log(''); return;
+      const lines = D.map(x => '• ' + x.step + ': ' + Object.entries(x.info || {}).map(([k, v]) => k + '=' + (Array.isArray(v) ? v.join('/') : v)).join(', ') + (x.snip ? ' | page says: ' + x.snip.slice(0, 120) : '')).join('\n');
+      body.append(h('pre', { textContent: lines || 'No steps ran.', style: 'white-space:pre-wrap;font-size:11px;background:#f4f6f4;border-radius:8px;padding:8px;max-height:40vh;overflow:auto;margin-top:8px' }));
+      log('A screenshot of this box works too.'); return;
     }
     body.innerHTML = `<p style="margin:8px 0">Done: ${Object.keys(C.matches).length} matches and ${Object.keys(C.rosters).length} division rosters (${kb} KB). Tap Send to Optimatch, or copy or download it and add it on Optimatch\'s Team tab.</p>`;
     const ta = h('textarea', { value: json, readOnly: true }); ta.style.cssText = 'width:100%;height:70px;font-size:11px';
