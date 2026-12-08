@@ -103,6 +103,8 @@
 
   /* ---------- step 2: crawl ---------- */
   let stop = false, running = false, lock = null;
+  const WK = /(?:^|\s)(\d{1,2})\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/;
+  const rowTxt = e => { const c = [...e.children]; return (c.length > 1 ? c.map(x => (x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ') : (e.innerText || e.textContent || '').replace(/\s+/g, ' ')).trim(); };
   const wake = async () => { try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) {} };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) wake(); });
   async function run() {
@@ -114,21 +116,21 @@
     /* schedules and rosters, session by session, until sessions are older than the window */
     for (const { s, divs: all } of bySession) {
       if (stop) break;
-      const divs = all.filter(d => C.codes.includes(d.code)); let anyInWindow = false;
+      const divs = all.filter(d => C.codes.includes(d.code)); let anyInWindow = false, hadFail = false;
       if (!divs.length) diag('not in session', { session: s.name, codes: C.codes });
       for (const d of divs) {
         if (stop) break;
         log(`${s.name}: reading ${d.name} schedule…`);
         const done = C.sched[d.id] && C.sched[d.id].complete;
         if (!done) {
-          if (!await load(`/${AREA}/divisions/${d.id}/schedule`, x => [...x.querySelectorAll('tr')].some(e => /^\d+\s+\d{1,2}\/\d{2}\/\d{2}/.test(e.innerText.trim())), 30000)) { diag('schedule failed', { div: d.name, session: s.name, rows: doc() ? doc().querySelectorAll('tr').length : -1 }); log(`Couldn't open ${d.name} (${s.name}); skipping it.`); continue; }
+          if (!await load(`/${AREA}/divisions/${d.id}/schedule`, x => [...x.querySelectorAll('tr')].some(e => WK.test(rowTxt(e))), 30000)) { hadFail = true; diag('schedule failed', { div: d.name, session: s.name, rows: doc() ? doc().querySelectorAll('tr').length : -1, sample: doc() ? [...doc().querySelectorAll('tr')].slice(0, 4).map(e => rowTxt(e).slice(0, 60)) : [] }); log(`Couldn't open ${d.name} (${s.name}); skipping it.`); continue; }
           await sleep(500);
           const ids = new Map(), dates = {}, weeks = [];
           const vis = () => [...doc().querySelectorAll('a[href*="/match/"]')].map(a => { const m = a.getAttribute('href').match(/\/match\/(\d+)/); return m ? [m[1], a.textContent.trim()] : null; }).filter(Boolean);
           const key = () => vis().map(x => x[0]).sort().join();
-          const seenWk = new Set(), rows = [...doc().querySelectorAll('tr')].filter(e => { const t = e.innerText.trim(), m = t.match(/^(\d+)\s+(\d{1,2}\/\d{2}\/\d{2})/); if (!m || e.querySelector('tr') || seenWk.has(m[2])) return false; seenWk.add(m[2]); return true; });
+          const seenWk = new Set(), rows = [...doc().querySelectorAll('tr')].filter(e => { const m = rowTxt(e).match(WK); if (!m || e.querySelector('tr') || seenWk.has(m[2] + '/' + m[3] + '/' + m[4])) return false; seenWk.add(m[2] + '/' + m[3] + '/' + m[4]); return true; });
           for (const r of rows) {
-            const m = r.innerText.trim().match(/^(\d+)\s+(\d{1,2})\/(\d{2})\/(\d{2})/); const rowDate = '20' + m[4] + '-' + m[2].padStart(2, '0') + '-' + m[3];
+            const m = rowTxt(r).match(WK); const rowDate = (m[4].length === 4 ? m[4] : '20' + m[4]) + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
             const pairs = [...r.querySelectorAll('*')].filter(x => !x.children.length && /^\d+-\d+$/.test(x.textContent.trim())).map(x => x.textContent.trim().split('-').map(Number));
             weeks.push({ wk: m[1], date: rowDate, pairs });
             if (rowDate >= today || rowDate < since) continue; /* only played weeks need their match pages */
@@ -148,7 +150,7 @@
         if (C.sched[d.id].weeks.some(w => w.date >= since)) anyInWindow = true;
         for (const m of C.sched[d.id].matches) { if (m.date && m.date >= since && m.date < today && !C.matches[m.id]) C.pending[m.id] = { div: d.id, date: m.date }; }
       }
-      if (!anyInWindow && divs.length) break;
+      if (!anyInWindow && divs.length && !hadFail) break;
     }
     saveC();
     /* match pages */
