@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Optimatch put-ups</title>
-<meta name="claude:search" content="A pool league put-up planner for team captains. Set up a team by pasting the league's roster and schedule pages, pick the night's opponent and who showed up, and it recommends who to put up each game under the 23 skill-level cap, for regular season or playoffs. Captains record each game's result, which retrains the win-chance model and tracks playoff eligibility. Felt-green phone-first layout with tabs for match night, results, matchups and team setup.">
+<meta name="claude:search" content="A pool league put-up planner for team captains, 23-point lineup compatible. Set up a team by pasting the league's roster and schedule pages, pick the night's opponent and who showed up, and it recommends who to put up each game under the 23 skill-level cap, for regular season or playoffs. Captains record each game's result, which retrains the win-chance model and tracks playoff eligibility. Felt-green phone-first layout with tabs for match night, results, matchups and team setup.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f4d34">
 <script src="vendor/supabase.js"></script>
@@ -74,7 +74,7 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
 <body>
 <header class="top">
  <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap"><h1>Optimatch</h1><span class="status" id="status">Saved on this device</span></div>
- <p id="sub">Put-up planner</p>
+ <p id="sub">Put-up planner · 23-point lineup compatible</p>
  <nav><a href="#tonight" data-v="tonight">Match night</a><a href="#results" data-v="results">Results</a><a href="#matchups" data-v="matchups">Matchups</a><a href="#team" data-v="team">Team</a><a href="#about" data-v="about">About</a></nav>
 </header>
 <div class="wrap">
@@ -116,8 +116,8 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
 <section class="view" id="v-team"><div class="cols">
  <div>
   <div class="card" id="acct" hidden><h2>Your account</h2><div id="acctBody"></div><p class="small" id="acctMsg" role="status"></p></div>
-  <div class="card"><h2>Load your league from the APA site</h2>
-  <p class="small mute">Optimatch reads results from the APA website while you're signed in there. It never sees your APA password. Load one division at a time; the first load of a division takes about 15 minutes, and weekly updates take a minute or two.</p>
+  <div class="card"><h2>Load your league from its website</h2>
+  <p class="small mute">Optimatch reads results from your league's website while you're signed in there. It never sees your league password. Load one division at a time; the first load of a division takes about 15 minutes, and weekly updates take a minute or two.</p>
   <h3>One-time setup: add the Optimatch Sync bookmark</h3>
   <details><summary><b>iPhone (Safari)</b></summary><ol class="small">
    <li>Tap <b>Copy bookmark code</b> below.</li>
@@ -131,13 +131,13 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
   <div class="row"><button class="btn ghost" id="bmCopy">Copy bookmark code</button></div>
   <h3>Each time: load a division</h3>
   <ol class="small">
-   <li>In your browser (not the APA app), go to <b>league.poolplayers.com</b>, sign in, and open your league.</li>
+   <li>In your browser (not the league's phone app), go to <b>league.poolplayers.com</b>, sign in, and open your league.</li>
    <li>Open the <b>Optimatch Sync</b> bookmark. On Android, type <b>Optimatch Sync</b> in the address bar and tap the bookmark.</li>
    <li>Pick your division from the list and tap <b>Load this division</b>. Keep the page open while it works.</li>
-   <li>Tap <b>Send to Optimatch</b>. Optimatch opens with your data; pick your team and tap <b>Import</b>. Using Optimatch from your iPhone Home Screen? The data is also copied: open Optimatch from the Home Screen and tap <b>Paste from APA</b> below.</li>
+   <li>Tap <b>Send to Optimatch</b>. Optimatch opens with your data; pick your team and tap <b>Import</b>. Using Optimatch from your iPhone Home Screen? The data is also copied: open Optimatch from the Home Screen and tap <b>Paste league data</b> below.</li>
    <li>Want your other format too (8-Ball and 9-Ball)? Repeat with that division.</li>
   </ol>
-  <div class="row"><button class="btn" id="syncPaste">Paste from APA</button></div>
+  <div class="row"><button class="btn" id="syncPaste">Paste league data</button></div>
   <p class="small" id="bmMsg" role="status"></p>
   <details><summary class="small">Send didn't work? Add the file yourself</summary><label for="syncFile">Upload a sync file</label><input type="file" id="syncFile" accept=".json,application/json,text/plain">
   <label for="syncText">…or paste one</label><textarea id="syncText" placeholder="Paste the sync file here"></textarea>
@@ -161,7 +161,7 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
  </div>
  <div>
  <div class="card"><h2>Or paste rosters and schedule by hand</h2>
-  <p class="small mute">On your APA league site, open each page below, select all the text on it, copy, and paste it here. Do this once per format, and again whenever rosters change.</p>
+  <p class="small mute">On your league's website, open each page below, select all the text on it, copy, and paste it here. Do this once per format, and again whenever rosters change.</p>
   <div class="seg" id="sfmt"><button data-v="8">8-Ball</button><button data-v="9">9-Ball</button></div>
   <label for="pRost">1. Your division's <b>Rosters</b> page (Divisions → your division → Rosters)</label><textarea id="pRost"></textarea>
   <label for="pTeam">2. Your <b>team page</b> (shows your roster and the schedule)</label><textarea id="pTeam"></textarea>
@@ -169,7 +169,7 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
   <div id="preview" class="small"></div>
  </div>
  <div class="card"><h2>Import match results</h2>
-  <p class="small mute">Open a match on your APA league site (from your team page, tap a played match), select all the text, copy, and paste it here. You can paste several matches one after another in the same box. Matches on this session's schedule become that week's results; older ones go into the team's history. Pasting the same match twice is ignored.</p>
+  <p class="small mute">Open a match on your league's website (from your team page, tap a played match), select all the text, copy, and paste it here. You can paste several matches one after another in the same box. Matches on this session's schedule become that week's results; older ones go into the team's history. Pasting the same match twice is ignored.</p>
   <textarea id="pMatch" placeholder="Paste one or more match pages"></textarea>
   <div class="row"><button class="btn" id="impMatch">Import matches</button></div>
   <div id="matchMsg" class="small" role="status"></div>
@@ -295,7 +295,7 @@ function emptyState(el,body,what){const sp=SP(),ready=sp&&F(S.fmt).us&&weeksOf(S
   $(body).style.display=ready?'':'none';
   $(el).innerHTML=ready?'':`<div class="card empty"><h2>${sp?'Load your '+S.fmt+'-Ball rosters and schedule':'Set up your team'}</h2><p class="mute">${what}</p><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="#team">Go to Team setup</a></div>`;return ready;}
 function renderTonight(){
-  const f=S.fmt;segOn('#fmt',f);if(!emptyState('#noTeam1','#tonightBody','Paste your APA roster and schedule pages once, and the planner is ready for every match.'))return;
+  const f=S.fmt;segOn('#fmt',f);if(!emptyState('#noTeam1','#tonightBody','Paste your league roster and schedule pages once, and the planner is ready for every match.'))return;
   const ws=weeksOf(f),cur=oppOf(f);
   $('#opp').innerHTML=ws.map(w=>`<option value="${esc(w.opp)}" ${w.opp===cur?'selected':''}>Week ${esc(w.week)} · ${esc(w.date)} · ${esc(w.opp)}</option>`).join('');
   const U=roster(f,'us').filter(x=>x.on),T=roster(f,'them').filter(x=>x.on);renderLists(f);
@@ -393,7 +393,7 @@ async function deleteMatch(){const id=mid(R.fmt,R.week),b=$('#rdel');if(!SP().re
   if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';return;}b.dataset.armed='';b.textContent='Delete this match';
   delete SP().results[id];try{await put('results/'+id,null);}catch(e){}R.draft=null;refit();renderAll();$('#rmsg').textContent='Deleted.';}
 
-/* ---------- team setup: parse pasted APA pages ---------- */
+/* ---------- team setup: parse pasted league pages ---------- */
 const lines=t=>t.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
 function parseRosters(text){const L=lines(text),teams={};let cur=null;
   for(let i=0;i<L.length;i++){const m=L[i].match(/^(.+?)\s*\((\d{1,3})\)$/);
@@ -469,7 +469,7 @@ function doParse(){const f=S.setupFmt||'8';const teams=parseRosters($('#pRost').
 function renderTeam(){const ids=Object.keys(SPACES);
   $('#spaceSel').innerHTML=ids.length?ids.map(id=>`<option value="${esc(id)}" ${id===S.space?'selected':''}>${esc(SPACES[id].name)}</option>`).join(''):'<option value="">No teams yet</option>';
   segOn('#sfmt',S.setupFmt||'8');const sp=SP();
-  $('#sub').textContent=sp?`${sp.name}: ${['8','9'].filter(f=>sp.formats[f].us).map(f=>sp.formats[f].us+' ('+f+'-Ball)').join(' · ')||'no rosters loaded yet'}`:'Put-up planner. Set up a team to start.';}
+  $('#sub').textContent=sp?`${sp.name}: ${['8','9'].filter(f=>sp.formats[f].us).map(f=>sp.formats[f].us+' ('+f+'-Ball)').join(' · ')||'no rosters loaded yet'}`:'Put-up planner, 23-point lineup compatible. Set up a team to start.';}
 function exportText(){const sp=SP();return sp?JSON.stringify({optimatch:3,...sp}):'';}
 function importText(t){let o;try{o=JSON.parse(t)}catch(e){return 'That is not a team file.';}
   if(!o||!o.formats||!o.name)return 'That is not a team file.';
@@ -581,10 +581,11 @@ function route(){const v=(location.hash||'').slice(1);const ok=VIEWS.includes(v)
 function renderAll(){segOn('#mode',S.mode);segOn('#first',S.first);$('#rsbox').style.display=S.mode==='rs'?'':'none';renderTeam();renderTonight();renderResults();renderAbout();}
 function renderAbout(){const M8=MODEL['8'],M9=MODEL['9'];
   $('#about').innerHTML=`<h2>How it works</h2>
+  <p><b>23-point lineup compatible.</b> Works for leagues that cap the five players' combined skill levels at 23. You can change the cap on Match night.</p>
   <p><b>Win chance per game</b> comes from this team's games on record (${M8.n} in 8-Ball, ${M9.n} in 9-Ball), and every result you save retrains it. Each player gets a form rating for how often they beat the handicap, shrunk toward average until they have enough games. A new team starts from general league settings: in 8-Ball each skill level of advantage is worth about ${pct(sig(PRIORS['8'].b)-.5)}; in 9-Ball the handicap evens out skill levels.</p>
   <p><b>The edge is modest:</b> even with a full season of data the model is only somewhat better than a coin flip per game. Use it as a tiebreaker on top of what you know about your players.</p>
   <p><b>Rules built in:</b> five games, nobody plays twice, the five players' skill levels can't total more than the cap (23), and whoever declares first alternates after the coin toss. Picks that would make the cap impossible later are blocked.</p>
-  <p><b>Playoff eligibility:</b> APA requires 4 matches with the team in the session. The x/4 count comes from results entered here, and regular-season mode favors players who still need matches.</p>
+  <p><b>Playoff eligibility:</b> set up for leagues that require 4 matches with the team in the session. The x/4 count comes from results entered here, and regular-season mode favors players who still need matches.</p>
   <p><b>Roster changes:</b> add a player or change a skill level right on Match night, or paste the Rosters page again on the Team tab.</p>
   <p><b>Guesses to check:</b> their captain is assumed to pick well; players with no skill level yet count as 3 until you edit them; the 23 cap is applied to 9-Ball too.</p>
   <p class="small mute">${shared?'Teams and results sync for everyone who can open this page.':'Teams and results are saved on this device. Use Team → Copy team file to move them.'}</p>`;}
@@ -612,13 +613,13 @@ function init(){
   $('#impFile').onchange=async e=>{const f=e.target.files[0];if(f)$('#impMsg').textContent=importText(await f.text());};
   $('#impGo').onclick=()=>{$('#impMsg').textContent=importText($('#impText').value);};
   $('#parse').onclick=doParse;
-  $('#bmLink').href=SYNC_BM||'#';$('#bmLink').onclick=e=>{e.preventDefault();$('#bmMsg').textContent='Drag this button to your bookmarks bar instead of tapping it. Then use it on your APA league site.';};
+  $('#bmLink').href=SYNC_BM||'#';$('#bmLink').onclick=e=>{e.preventDefault();$('#bmMsg').textContent='Drag this button to your bookmarks bar instead of tapping it. Then use it on your league website.';};
   $('#bmCopy').onclick=async()=>{try{await navigator.clipboard.writeText(SYNC_BM);$('#bmMsg').textContent='Bookmark code copied. Paste it as the address of a bookmark named Optimatch Sync.';}catch(e){$('#syncText').value=SYNC_BM;$('#syncText').closest('details').open=true;$('#bmMsg').textContent='Copying was blocked, so the code is in the paste box below: select it and copy, then clear the box.';}};
   const showSync=t=>{$('#syncMsg').innerHTML=readSync(t);};$('#syncMsg').onclick=e=>{if(e.target.id==='syncApply')$('#syncMsg').innerHTML=applySync();};
   $('#syncFile').onchange=async e=>{const f=e.target.files[0];if(f)showSync(await f.text());};
   $('#syncGo').onclick=()=>showSync($('#syncText').value);
   $('#syncPaste').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText();}catch(e){}
-    if(t&&t.includes('"optimatch":"sync"'))showSync(t);else{const d=$('#syncText').closest('details');d.open=true;$('#syncText').focus();$('#bmMsg').textContent='Nothing from APA on the clipboard. Tap Copy sync file on the APA page, then come back and paste into the box below (press and hold, Paste).';}};
+    if(t&&t.includes('"optimatch":"sync"'))showSync(t);else{const d=$('#syncText').closest('details');d.open=true;$('#syncText').focus();$('#bmMsg').textContent='No league data on the clipboard. Tap Copy sync file on the league page, then come back and paste into the box below (press and hold, Paste).';}};
   window.addEventListener('message',e=>{let host='';try{host=new URL(e.origin).hostname;}catch(x){}
     if(!/(^|\.)poolplayers\.com$/.test(host)||!e.data||typeof e.data.optimatchSync!=='string')return;
     location.hash='team';showSync(e.data.optimatchSync);setTimeout(()=>$('#syncMsg').scrollIntoView({block:'center'}),100);});

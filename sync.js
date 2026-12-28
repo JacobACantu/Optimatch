@@ -3,7 +3,7 @@
    and produces a sync file for the Optimatch app. Never reads or sends passwords or tokens. */
 (async () => { try {
   if (window.__optSync) { window.__optSync.show(); return; }
-  if (!/poolplayers\.com$/.test(location.hostname)) { alert('Open your APA league site (league.poolplayers.com), sign in, then tap Optimatch Sync again.'); return; }
+  if (!/poolplayers\.com$/.test(location.hostname)) { alert('Open your league website (league.poolplayers.com), sign in, then tap Optimatch Sync again.'); return; }
   const AREA = location.pathname.split('/')[1];
   if (!AREA || ['dashboard', 'member'].includes(AREA)) { alert('Open your league area first (tap your league under My Leagues), then tap Optimatch Sync again.'); return; }
   const APP = 'https://jacobacantu.github.io/Optimatch/', KEY = 'optimatch.sync.' + AREA, PAUSE = 500, MONTHS = 12;
@@ -194,7 +194,7 @@
     body.append(ta, send,
       btn('Copy sync file', async () => { try { await navigator.clipboard.writeText(json); log('Copied. Paste it into Optimatch.'); } catch (e) { ta.select(); document.execCommand('copy'); log('Copied.'); } }, true),
       btn('Download sync file', () => { const a = h('a', { href: URL.createObjectURL(new Blob([json], { type: 'application/json' })), download: `optimatch-sync-${AREA}-${today}.json` }); document.body.append(a); a.click(); a.remove(); }));
-    log('Your APA password is never read or sent anywhere. This file only holds match results and rosters.');
+    log('Your league password is never read or sent anywhere. This file only holds match results and rosters.');
   }
   window.__optSync.run = run; window.__optSync.cache = () => C;
   if (window.__optSyncAuto) { box.querySelectorAll('input').forEach(i => { i.checked = window.__optSyncAuto.includes(i.value); }); run(); } /* test hook */
