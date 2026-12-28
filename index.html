@@ -441,9 +441,11 @@ function parseMatches(text){const out=[];for(const chunk of text.split(/^\s*Matc
     games.push({n:+mm[1],h:hName,a:aName,hW:+sc[1],hR:+sc[2],aW:+sc[3],aR:+sc[4],hPts,aPts});}
   if(!games.length)continue;const f=/PE\/PN/.test(chunk)||games.some(g=>g.hR>9||g.aR>9)?'9':'8';
   out.push({f,home:tm[0][1].trim(),away:tm[1][1].trim(),mo:dm?MON[dm[1].toLowerCase()]:null,day:dm?+dm[2]:null,games});}return out;}
+/* one key per match and format: the same two teams often play 8-Ball and 9-Ball on the same night */
+const histKeys=sp=>new Set((sp.history||[]).filter(r=>r[7]).map(r=>r[0]+'|'+r[7].replace(/\|\d+$/,'')));
 function importMatches(text){const sp=SP();if(!sp)return '<span class="warn">Create or pick a team first.</span>';
   const ms=parseMatches(text);if(!ms.length)return '<span class="warn">No match found. Make sure you copied the whole match page, starting at "Matchup:".</span>';
-  const t=today(),msgs=[];let nRes=0,nHist=0,nDup=0,nGames=0;const keys=new Set((sp.history||[]).map(r=>r[7]).filter(Boolean));
+  const t=today(),msgs=[];let nRes=0,nHist=0,nDup=0,nGames=0;const keys=histKeys(sp);
   for(const m of ms){const fm=sp.formats[m.f];
     const ours=new Set([...(fm.teams[fm.us]||[]).map(p=>p[0]),...Object.values(sp.extra||{}).filter(x=>x.fmt===m.f&&x.team===fm.us).map(x=>x.name),...(sp.history||[]).filter(r=>r[0]===m.f).map(r=>r[1])]);
     const hc=m.games.filter(g=>ours.has(g.h)).length,ac=m.games.filter(g=>ours.has(g.a)).length;
@@ -462,8 +464,8 @@ function importMatches(text){const sp=SP();if(!sp)return '<span class="warn">Cre
     nGames+=games.length;const wk=fm.sched.find(w=>w.week!=='P'&&w.date===date);
     if(wk){const id=mid(m.f,wk.week);if(sp.results[id]&&JSON.stringify(sp.results[id].games)===JSON.stringify(games)){nDup++;continue;}
       sp.results[id]={fmt:m.f,week:wk.week,date:wk.date,opp:wk.opp,games,savedAt:new Date().toISOString(),imported:true};put('results/'+id,sp.results[id]).catch(()=>{});nRes++;}
-    else{const k0=date+'|'+m.home+'|'+m.away;if(keys.has(k0+'|1')){nDup++;continue;}
-      games.forEach((g,i)=>{if(g.usSL!==''&&g.themSL!=='')sp.history.push([m.f,g.us,g.them,g.usSL-g.themSL,g.win,g.usPts,g.themPts,k0+'|'+(i+1)]);});keys.add(k0+'|1');nHist++;}}
+    else{const k0=date+'|'+m.home+'|'+m.away;if(keys.has(m.f+'|'+k0)){nDup++;continue;}
+      games.forEach((g,i)=>{if(g.usSL!==''&&g.themSL!=='')sp.history.push([m.f,g.us,g.them,g.usSL-g.themSL,g.win,g.usPts,g.themPts,k0+'|'+(i+1)]);});keys.add(m.f+'|'+k0);nHist++;}}
   if(nHist)put('meta').catch(()=>{});writeLocal();refit();renderAll();
   return `<p class="ok">Imported ${nRes+nHist} match${nRes+nHist===1?'':'es'} (${nGames} games): ${nRes} into this session's results, ${nHist} into history.${nDup?` ${nDup} already imported, skipped.`:''} The model has been retrained.</p>`+msgs.map(x=>`<p>${x}</p>`).join('');}
 let PARSED=null;
@@ -593,7 +595,7 @@ function applySync(){const o=SYNCED;if(!o)return '';
     sp.formats[f]={us:c.team,teams:Object.fromEntries(Object.entries(r.teams).filter(([n])=>!/^bye$/i.test(n))),sched,div:c.div,code:d.code,division:d.division};}
   const anySL={};for(const r of Object.values(o.rosters||{})){const f=fmtOfDiv(r);for(const ps of Object.values(r.teams||{}))for(const[n,v]of ps)if(v!=null&&anySL[f+'|'+n]==null)anySL[f+'|'+n]=v;}
   const batch=(o.generated||new Date().toISOString()).slice(0,10),firstSync=!sp.syncedAt;
-  const keys=new Set(sp.history.map(x=>x[7]).filter(Boolean));let nRes=0,nHist=0,nDup=0,nSkip=0;
+  const keys=histKeys(sp);let nRes=0,nHist=0,nDup=0,nSkip=0;
   for(const m of Object.values(o.matches)){if(!m||!(m.games||[]).length||!m.date)continue;const f=m.f,r=(o.rosters||{})[m.div]||{teams:{}};
     const slIn=(team,n)=>{const p=((r.teams||{})[team]||[]).find(x=>x[0]===n);return p&&p[1]!=null?p[1]:(anySL[f+'|'+n]??null);};
     const games=m.games.map(([h,a,hW,hR,aW,aR,hP,aP])=>{let hs=null,as=null;
@@ -607,7 +609,7 @@ function applySync(){const o=SYNCED;if(!o)return '';
     if(wk){const id=mid(f,wk.week);if(sp.results[id]){nDup++;continue;}const home=m.home===fm.us;
       const res={fmt:f,week:wk.week,date:wk.date,opp:wk.opp,games:games.map(g=>home?{us:g.h,them:g.a,usSL:g.hs??'',themSL:g.as??'',win:g.hWin,usPts:g.hP,themPts:g.aP}:{us:g.a,them:g.h,usSL:g.as??'',themSL:g.hs??'',win:1-g.hWin,usPts:g.aP,themPts:g.hP}),savedAt:new Date().toISOString(),imported:true};
       callMatch(f,id,res,batch);sp.results[id]=res;put('results/'+id,res).catch(()=>{});nRes++;continue;}
-    const k0=m.date+'|'+m.home+'|'+m.away;if(keys.has(k0+'|1')){nDup++;continue;}keys.add(k0+'|1');let any=false;
+    const k0=m.date+'|'+m.home+'|'+m.away;if(keys.has(f+'|'+k0)){nDup++;continue;}keys.add(f+'|'+k0);let any=false;
     if(firstSync===false)callGames(f,games.map(g=>({us:g.h,them:g.a,usSL:g.hs??'',themSL:g.as??'',win:g.hWin})),m.date,'lg',batch);
     games.forEach((g,i)=>{if(g.hs!=null&&g.as!=null){sp.history.push([f,g.h,g.a,g.hs-g.as,g.hWin,g.hP,g.aP,k0+'|'+(i+1)]);any=true;}else nSkip++;});if(any)nHist++;}
   sp.syncedAt=o.generated||new Date().toISOString();if(Object.keys(choice).length)sp.area=o.area;

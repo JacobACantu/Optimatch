@@ -38,12 +38,16 @@
   const fr = h('iframe'); fr.style.cssText = 'position:fixed;left:-4000px;top:0;width:1200px;height:900px;border:0'; document.body.appendChild(fr);
   const loadFirst = src => new Promise(r => { fr.onload = r; fr.src = src; });
   const doc = () => fr.contentDocument, W = () => fr.contentWindow;
-  async function go(path, ready, timeout = 20000) {
+  async function go(path, ready, timeout = 20000, settled = null) {
     if (!doc() || !doc().body) return load(path, ready, timeout);
     const before = doc().body.innerText;
     W().history.pushState({}, '', path); W().dispatchEvent(new (W().PopStateEvent)('popstate', { state: {} }));
-    const t0 = Date.now();
-    while (Date.now() - t0 < timeout) { await sleep(250); const d = doc(); if (d && d.body && d.body.innerText !== before && ready(d)) { await sleep(150); return true; } }
+    const t0 = Date.now(); let last = '', since = 0;
+    while (Date.now() - t0 < timeout) {
+      await sleep(250); const d = doc(), now = d && d.body ? d.body.innerText : ''; if (!now || now === before) continue;
+      if (ready(d)) { await sleep(150); return true; }
+      if (now !== last) { last = now; since = Date.now(); } else if (settled && settled(now) && Date.now() - since > 3000) return false; /* finished loading without what we need */
+    }
     return false;
   }
   async function load(path, ready, timeout = 25000) {
@@ -108,7 +112,7 @@
   if (Object.keys(C.matches).length) body.append(btn('Get sync file from last run', () => finish()));
 
   /* ---------- step 2: crawl ---------- */
-  let stop = false, running = false, lock = null;
+  let stop = false, running = false, lock = null, unread = 0;
   const WK = /(?:^|\s)(\d{1,2})\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/;
   const rowTxt = e => { const c = [...e.children]; return (c.length > 1 ? c.map(x => (x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ') : (e.innerText || e.textContent || '').replace(/\s+/g, ' ')).trim(); };
   const wake = async () => { try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) {} };
@@ -161,10 +165,12 @@
     saveC();
     /* match pages */
     const codeOf = id => (C.sched[C.pending[id].div] || {}).code;
-    const todo = Object.keys(C.pending).filter(id => !C.matches[id] && C.codes.includes(codeOf(id))).slice(0, window.__optSyncLimit || Infinity); let n = 0; const t0 = Date.now();
+    const todo = Object.keys(C.pending).filter(id => !C.matches[id] && C.codes.includes(codeOf(id))).slice(0, window.__optSyncLimit || Infinity); let n = 0; const t0 = Date.now(); unread = 0;
     for (const id of todo) {
       if (stop) break;
-      const ok = await go(`/${AREA}/match/${id}`, d => /MATCH BREAKOUT/.test(d.body.innerText) && /Pts Earned|Forfeit|FORFEIT/.test(d.body.innerText));
+      const ok = await go(`/${AREA}/match/${id}`, d => /MATCH BREAKOUT/.test(d.body.innerText) && /Pts Earned|Forfeit|FORFEIT/.test(d.body.innerText), 20000,
+        t => /MATCH BREAKOUT[\s\S]*Total/.test(t) || (/HOME TEAM/.test(t) && /AWAY TEAM/.test(t)));
+      if (!ok) unread++;
       if (ok) { const p = parseMatch(doc().body.innerText); C.matches[id] = Object.assign(p, C.pending[id]); if (!p.games.length && D.filter(x => x.step === 'match unreadable').length < 2) diag('match unreadable', { id }); } else if (D.filter(x => x.step === 'match timeout').length < 2) diag('match timeout', { id });
       delete C.pending[id]; n++;
       if (n % 10 === 0) saveC();
@@ -178,6 +184,7 @@
   }
 
   /* ---------- step 3: hand the data to the app ---------- */
+  const note = () => unread ? ` ${unread} match${unread === 1 ? ' has' : 'es have'} no player results posted yet. The next sync will try ${unread === 1 ? 'it' : 'them'} again.` : '';
   function finish(send) {
     const out = { optimatch: 'sync', v: 1, area: AREA, generated: new Date().toISOString(), matches: C.matches, rosters: C.rosters, sched: C.sched };
     const json = JSON.stringify(out), kb = Math.round(json.length / 1024);
@@ -189,7 +196,7 @@
       body.append(h('pre', { textContent: lines || 'No steps ran.', style: 'white-space:pre-wrap;font-size:11px;background:#f4f6f4;border-radius:8px;padding:8px;max-height:40vh;overflow:auto;margin-top:8px' }));
       log('A screenshot of this box works too.'); return;
     }
-    body.innerHTML = `<p style="margin:8px 0">Done: ${Object.keys(C.matches).length} matches and ${Object.keys(C.rosters).length} division rosters (${kb} KB). Tap Send to Optimatch, or copy or download it and add it on Optimatch\'s Team tab.</p>`;
+    body.innerHTML = `<p style="margin:8px 0">Done: ${Object.keys(C.matches).length} matches and ${Object.keys(C.rosters).length} division rosters (${kb} KB). Tap Send to Optimatch, or copy or download it and add it on Optimatch\'s Team tab.${note()}</p>`;
     const ta = h('textarea', { value: json, readOnly: true }); ta.style.cssText = 'width:100%;height:70px;font-size:11px';
     const sendBtn = btn('Send to Optimatch', () => {
       try { navigator.clipboard.writeText(json).catch(() => {}); } catch (e) {}
@@ -208,7 +215,7 @@
     got = false; log('Sending to Optimatch…');
     for (let i = 0; i < 150 && !got && opener(); i++) { opener().postMessage({ optimatchSync: json }, APPO); await sleep(2000); if (i === 2 && !got) log('Switch back to your Optimatch tab to finish. If nothing shows there, use the buttons above.'); }
     if (!got) return;
-    body.innerHTML = '<p style="margin:8px 0"><b>Done.</b> Your data is in Optimatch.</p>';
+    body.innerHTML = '<p style="margin:8px 0"><b>Done.</b> Your data is in Optimatch.' + note() + '</p>';
     body.append(btn('Back to Optimatch', () => window.close(), true)); log('You can close this tab.');
   }
   window.__optSync.run = run; window.__optSync.cache = () => C;
