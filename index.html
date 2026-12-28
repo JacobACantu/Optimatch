@@ -23,6 +23,7 @@
  --felt:light-dark(#0f4d34,#0b3424);--feltink:#f2f7f3;--acc:light-dark(#1d5f96,#7cb6e8);--good:light-dark(#2b7a4b,#6cc694);--bad:light-dark(#b23f2c,#ec8670);--warn:light-dark(#8a5d00,#e8b64e)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;margin:0}
 .top{background:var(--felt);color:var(--feltink);padding:16px max(4vw,14px) 0}
@@ -116,9 +117,12 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
 <section class="view" id="v-team"><div class="cols">
  <div>
   <div class="card" id="acct" hidden><h2>Your account</h2><div id="acctBody"></div><p class="small" id="acctMsg" role="status"></p></div>
-  <div class="card"><h2>Load your league from its website</h2>
-  <p class="small mute">Optimatch reads results from your league's website while you're signed in there. It never sees your league password. Load one division at a time; the first load of a division takes about 15 minutes, and weekly updates take a minute or two.</p>
-  <h3>One-time setup: add the Optimatch Sync bookmark</h3>
+  <div class="card"><h2>Load your league data</h2>
+  <div class="seg" id="load"><button data-v="sync">Sync for me</button><button data-v="upload">Upload it myself</button></div>
+  <div id="loadSync">
+  <p class="small mute">Optimatch opens your league's website, where you sign in as usual. It reads your division's results there and sends them back here. It never sees your league password.</p>
+  <p class="small warn" id="syncApp" hidden>You're using Optimatch from your Home Screen, where bookmarks aren't available. Open this page in your phone's browser to sync. Sign in to your Optimatch account in both places and the data shows up here too.</p>
+  <details id="bmSetup"><summary><b>First time only: add the Optimatch Sync bookmark</b></summary>
   <details><summary><b>iPhone (Safari)</b></summary><ol class="small">
    <li>Tap <b>Copy bookmark code</b> below.</li>
    <li>Tap the Share button, then <b>Add Bookmark</b>, name it <b>Optimatch Sync</b>, and save.</li>
@@ -129,19 +133,29 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
   <details><summary><b>Computer</b></summary><ol class="small">
    <li>Drag this button to your bookmarks bar: <a id="bmLink" class="btn ghost" href="#">Optimatch Sync</a></li></ol></details>
   <div class="row"><button class="btn ghost" id="bmCopy">Copy bookmark code</button></div>
-  <h3>Each time: load a division</h3>
+  </details>
   <ol class="small">
-   <li>In your browser (not the league's phone app), go to <b>league.poolplayers.com</b>, sign in, and open your league.</li>
-   <li>Open the <b>Optimatch Sync</b> bookmark. On Android, type <b>Optimatch Sync</b> in the address bar and tap the bookmark.</li>
-   <li>Pick your division from the list and tap <b>Load this division</b>. Keep the page open while it works.</li>
-   <li>Tap <b>Send to Optimatch</b>. Optimatch opens with your data; pick your team and tap <b>Import</b>. Using Optimatch from your iPhone Home Screen? The data is also copied: open Optimatch from the Home Screen and tap <b>Paste league data</b> below.</li>
-   <li>Want your other format too (8-Ball and 9-Ball)? Repeat with that division.</li>
+   <li>Tap <b>Sync now</b>. Your league's website opens; sign in if it asks. The first time, also open your league there.</li>
+   <li>Tap your <b>Optimatch Sync</b> bookmark. On Android, type <b>Optimatch Sync</b> in the address bar and tap the bookmark.</li>
+   <li>The first time, pick your division. After that it starts by itself. Keep that page open until it says it's done.</li>
   </ol>
-  <div class="row"><button class="btn" id="syncPaste">Paste league data</button></div>
+  <div class="row"><button class="btn" id="syncNow">Sync now</button><button class="btn ghost" id="syncOther">Add another division</button></div>
+  <p class="small mute" id="syncLast"></p>
+  <p class="small mute">The first load of a division takes about 15 minutes. Weekly updates take a minute or two.</p>
   <p class="small" id="bmMsg" role="status"></p>
-  <details><summary class="small">Send didn't work? Add the file yourself</summary><label for="syncFile">Upload a sync file</label><input type="file" id="syncFile" accept=".json,application/json,text/plain">
-  <label for="syncText">…or paste one</label><textarea id="syncText" placeholder="Paste the sync file here"></textarea>
-  <div class="row"><button class="btn" id="syncGo">Read sync file</button></div></details>
+  <details><summary class="small">Data didn't come across?</summary><p class="small">On the league page tap <b>Copy sync file</b>, then come back here.</p>
+  <div class="row"><button class="btn ghost" id="syncPaste">Paste league data</button></div>
+  <label for="syncText">…or paste it here yourself</label><textarea id="syncText" placeholder="Paste the sync file here"></textarea>
+  <div class="row"><button class="btn ghost" id="syncGo">Read sync file</button></div></details>
+  </div>
+  <div id="loadUpload">
+  <p class="small mute">Fill in the spreadsheets below, save them as CSV, and upload them here. You can upload several files at once, and uploading the same games twice is fine. Sync files, team files and saved text from your league's pages work too.</p>
+  <div class="row"><button class="btn ghost" data-tpl="rosters">Rosters template</button><button class="btn ghost" data-tpl="schedule">Schedule template</button><button class="btn ghost" data-tpl="games">Past games template</button></div>
+  <label for="upFile">Upload files</label><input type="file" id="upFile" multiple accept=".csv,.tsv,.json,.txt,text/csv,application/json,text/plain">
+  <label for="upText">…or paste rows straight from a spreadsheet</label><textarea id="upText" placeholder="Paste rows here, including the header row"></textarea>
+  <div class="row"><button class="btn" id="upGo">Read pasted rows</button></div>
+  <div id="upMsg" class="small" role="status"></div>
+  </div>
   <div id="syncMsg" class="small" role="status"></div>
  </div>
   <div class="card"><h2>Your teams</h2>
@@ -160,7 +174,7 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
   </div>
  </div>
  <div>
- <div class="card"><h2>Or paste rosters and schedule by hand</h2>
+ <div class="card" data-up><h2>Or paste rosters and schedule from your league's pages</h2>
   <p class="small mute">On your league's website, open each page below, select all the text on it, copy, and paste it here. Do this once per format, and again whenever rosters change.</p>
   <div class="seg" id="sfmt"><button data-v="8">8-Ball</button><button data-v="9">9-Ball</button></div>
   <label for="pRost">1. Your division's <b>Rosters</b> page (Divisions → your division → Rosters)</label><textarea id="pRost"></textarea>
@@ -168,7 +182,7 @@ ol.recs{margin:8px 0 0;padding-left:22px}ol.recs li{margin:3px 0}ol.recs li:firs
   <div class="row"><button class="btn" id="parse">Read pasted pages</button></div>
   <div id="preview" class="small"></div>
  </div>
- <div class="card"><h2>Import match results</h2>
+ <div class="card" data-up><h2>Or paste match pages</h2>
   <p class="small mute">Open a match on your league's website (from your team page, tap a played match), select all the text, copy, and paste it here. You can paste several matches one after another in the same box. Matches on this session's schedule become that week's results; older ones go into the team's history. Pasting the same match twice is ignored.</p>
   <textarea id="pMatch" placeholder="Paste one or more match pages"></textarea>
   <div class="row"><button class="btn" id="impMatch">Import matches</button></div>
@@ -468,7 +482,9 @@ function doParse(){const f=S.setupFmt||'8';const teams=parseRosters($('#pRost').
     SP().formats[PARSED.f]={us:PARSED.us,teams:PARSED.teams,sched:PARSED.sched};await save('meta');S.fmt=PARSED.f;R.fmt=PARSED.f;$('#preview').innerHTML='<p class="ok">Saved. Match night is ready.</p>';renderTeam();};}
 function renderTeam(){const ids=Object.keys(SPACES);
   $('#spaceSel').innerHTML=ids.length?ids.map(id=>`<option value="${esc(id)}" ${id===S.space?'selected':''}>${esc(SPACES[id].name)}</option>`).join(''):'<option value="">No teams yet</option>';
-  segOn('#sfmt',S.setupFmt||'8');const sp=SP();
+  segOn('#sfmt',S.setupFmt||'8');const sp=SP(),up=S.load==='upload';segOn('#load',up?'upload':'sync');
+  $('#loadSync').hidden=up;$('#loadUpload').hidden=!up;document.querySelectorAll('[data-up]').forEach(x=>x.hidden=!up);
+  $('#syncLast').textContent=sp&&sp.syncedAt?`${sp.name} was last synced ${new Date(sp.syncedAt).toLocaleDateString()}.`:'';$('#syncOther').hidden=!syncJob().divs.length&&!SYNC_PICK;
   $('#sub').textContent=sp?`${sp.name}: ${['8','9'].filter(f=>sp.formats[f].us).map(f=>sp.formats[f].us+' ('+f+'-Ball)').join(' · ')||'no rosters loaded yet'}`:'Put-up planner, 23-point lineup compatible. Set up a team to start.';}
 function exportText(){const sp=SP();return sp?JSON.stringify({optimatch:3,...sp}):'';}
 function importText(t){let o;try{o=JSON.parse(t)}catch(e){return 'That is not a team file.';}
@@ -478,7 +494,79 @@ function importText(t){let o;try{o=JSON.parse(t)}catch(e){return 'That is not a 
   (async()=>{await put('meta');for(const[k,v]of Object.entries(sp.results))await put('results/'+k,v);await put('sl',sp.sl);await put('extra',sp.extra);})().catch(()=>{});
   refit();renderAll();return `Imported "${sp.name}".`;}
 
+/* ---------- spreadsheets the captain fills in: rosters, schedule, past games ---------- */
+const TPL={rosters:'Format,Team,Our team,Player,Skill level\n8-Ball,Rack Attack,yes,Pat Example,5\n8-Ball,Rack Attack,yes,Sam Example,3\n8-Ball,Corner Pockets,,Lee Example,4\n',
+  schedule:'Format,Week,Date,Opponent,Home or away\n8-Ball,1,2027-01-10,Corner Pockets,home\n8-Ball,P,2027-03-28,Playoffs,\n',
+  games:'Format,Date,Opponent,Our player,Our skill level,Their player,Their skill level,Result,Our points,Their points\n8-Ball,2026-11-15,Corner Pockets,Pat Example,5,Lee Example,4,W,2,1\n'};
+function parseCsv(text){const t=text.replace(/^\uFEFF/,''),head=t.split(/\r?\n/)[0]||'',sep=head.includes('\t')?'\t':head.includes(';')?';':',';
+  const rows=[];let row=[],c='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++;}else q=false;}else c+=ch;}
+    else if(ch==='"'&&!c)q=true;else if(ch===sep){row.push(c.trim());c='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(c.trim());rows.push(row);row=[];c='';}else c+=ch;}
+  row.push(c.trim());rows.push(row);return rows.filter(r=>r.some(Boolean));}
+const COLS={fmt:['format'],team:['team','teamname'],ours:['ourteam','ours'],player:['player','playername','name'],sl:['skilllevel','sl'],week:['week'],date:['date','matchdate'],opp:['opponent','opponentteam'],ha:['homeoraway','homeaway'],
+  us:['ourplayer'],usSL:['ourskilllevel','oursl'],them:['theirplayer','oppplayer','opponentplayer'],themSL:['theirskilllevel','oppsl','opponentskilllevel'],win:['result','gameresult'],usPts:['ourpoints','ourpts'],themPts:['theirpoints','opppts']};
+function csvTable(text){const [head,...body]=parseCsv(text);if(!head)return null;const h=head.map(x=>x.toLowerCase().replace(/[^a-z0-9]/g,'')),ix={};
+  for(const[k,names]of Object.entries(COLS)){const i=h.findIndex(x=>names.includes(x));if(i>=0)ix[k]=i;}
+  const has=(...k)=>k.every(x=>x in ix),kind=has('us','them','win','date')?'games':has('week','date','opp')?'schedule':has('team','player','sl')?'rosters':null;
+  return kind&&has('fmt')?{kind,rows:body.map(r=>Object.fromEntries(Object.entries(ix).map(([k,i])=>[k,r[i]||''])))}:null;}
+const csvFmt=v=>/^\s*8/.test(v)?'8':/^\s*9/.test(v)?'9':null;
+const csvSL=v=>{const n=Number(v);return v!==''&&Number.isInteger(n)&&n>=1&&n<=9?n:null;};
+const csvDate=v=>{let m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/),y,mo,d;if(m)[,y,mo,d]=m;else if(m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/)){[,mo,d,y]=m;if(y.length===2)y='20'+y;}else return null;
+  return +mo>=1&&+mo<=12&&+d>=1&&+d<=31?y+'-'+mo.padStart(2,'0')+'-'+d.padStart(2,'0'):null;};
+function importTables(tables){const out=[],order=['rosters','schedule','games'];tables=[...tables].sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind));
+  const good={rosters:r=>csvFmt(r.fmt)&&r.team&&r.player,schedule:r=>csvFmt(r.fmt)&&r.week&&csvDate(r.date)&&(r.opp||/^p/i.test(r.week)),games:r=>csvFmt(r.fmt)&&csvDate(r.date)&&r.us&&r.them&&csvSL(r.usSL)&&csvSL(r.themSL)&&/^(w|l|1|0)/i.test(r.win)};
+  const why={rosters:'a format, team or player is missing',schedule:'a format, week, date or opponent is missing',games:'a format, date, player, skill level or W/L result is missing'};
+  for(const t of tables){const ok=t.rows.filter(good[t.kind]),bad=t.rows.length-ok.length;
+    const skipped=bad?` <span class="warn">${bad} row${bad===1?' was':'s were'} left out because ${why[t.kind]}.</span>`:'';
+    if(!ok.length){out.push(`<p>No usable rows in the ${t.kind==='games'?'past games':t.kind} file.${skipped}</p>`);continue;}
+    if(!SP()){const sp=newSpace((t.kind==='rosters'&&(ok.find(r=>/^(y|1|true|x)/i.test(r.ours||''))||{}).team)||'My team');SPACES[sp.id]=sp;S.space=sp.id;}
+    const sp=SP(),byF={};for(const r of ok)(byF[csvFmt(r.fmt)]=byF[csvFmt(r.fmt)]||[]).push(r);
+    for(const[f,rows]of Object.entries(byF)){const fm=sp.formats[f];
+      if(t.kind==='rosters'){const teams={};for(const r of rows){const ps=teams[r.team]=teams[r.team]||[];if(!ps.some(p=>p[0]===r.player))ps.push([r.player,csvSL(r.sl)]);}
+        const us=(rows.find(r=>/^(y|1|true|x)/i.test(r.ours||''))||{}).team||(teams[fm.us]?fm.us:'');
+        if(!us){out.push(`<p class="warn">${f}-Ball rosters not saved: put "yes" in the "Our team" column for your own players.</p>`);continue;}
+        if(us!==fm.us){delete fm.div;delete fm.code;delete fm.division;}fm.us=us;fm.teams=teams;S.fmt=R.fmt=f;
+        out.push(`<p class="ok">Saved ${Object.keys(teams).length} ${f}-Ball teams. Yours is ${esc(us)}.</p>`);}
+      else if(t.kind==='schedule'){fm.sched=rows.map(r=>/^p/i.test(r.week)?{week:'P',date:csvDate(r.date),opp:'Playoffs',ha:''}:{week:r.week,date:csvDate(r.date),opp:r.opp,ha:/^h/i.test(r.ha||'')?'home':/^a/i.test(r.ha||'')?'away':''}).sort((a,b)=>a.date.localeCompare(b.date));
+        const miss=[...new Set(fm.sched.filter(w=>w.week!=='P'&&!fm.teams[w.opp]).map(w=>w.opp))];
+        out.push(`<p class="ok">Saved ${fm.sched.length} ${f}-Ball weeks.</p>`+(miss.length?`<p class="warn">No ${f}-Ball roster for ${miss.map(esc).join(', ')}. Check that the team names match your rosters file.</p>`:''));}
+      else{const sig=(d,a,b)=>d+'|'+[a,b].sort().join('|'),seen=new Set((sp.history||[]).filter(r=>r[0]===f&&r[7]).map(r=>sig(r[7].slice(0,10),r[1],r[2])));
+        for(const m of Object.values(sp.results))if(m&&m.fmt===f)for(const g of m.games||[])seen.add(sig(m.date,g.us,g.them));
+        const wkGames={};let n=0,dup=0;
+        for(const r of rows){const date=csvDate(r.date),k=sig(date,r.us,r.them);if(seen.has(k)){dup++;continue;}seen.add(k);
+          const g={us:r.us,them:r.them,usSL:csvSL(r.usSL),themSL:csvSL(r.themSL),win:/^(w|1)/i.test(r.win)?1:0,usPts:+r.usPts||0,themPts:+r.themPts||0};
+          const wk=fm.sched.find(w=>w.week!=='P'&&w.date===date&&(!r.opp||r.opp===w.opp));
+          if(wk&&!sp.results[mid(f,wk.week)]){(wkGames[wk.week]=wkGames[wk.week]||{wk,games:[]}).games.push(g);n++;continue;}
+          if(wk){dup++;continue;}
+          sp.history.push([f,g.us,g.them,g.usSL-g.themSL,g.win,g.usPts,g.themPts,`${date}|${fm.us}|${r.opp||''}|${sp.history.length+1}`]);n++;}
+        for(const{wk,games}of Object.values(wkGames)){const id=mid(f,wk.week);sp.results[id]={fmt:f,week:wk.week,date:wk.date,opp:wk.opp,games,savedAt:new Date().toISOString(),imported:true};put('results/'+id,sp.results[id]).catch(()=>{});}
+        out.push(`<p class="ok">Added ${n} ${f}-Ball game${n===1?'':'s'}.${dup?` ${dup} already in, skipped.`:''}</p>`);}}
+    if(skipped)out.push(`<p>${skipped}</p>`);}
+  put('meta').catch(()=>{});writeLocal();refit();renderAll();return out.join('');}
+/* any file or pasted text: work out what it is and load it */
+function readUploads(items){const tables=[],out=[];let pages=false;
+  for(const{name,text}of items){const label=name?esc(name)+': ':'';
+    if(/\.(xlsx?|numbers|ods)$/i.test(name||'')||text.startsWith('PK')){out.push(`<p class="warn">${label}save it as CSV first (File → Save As or Download → CSV), then upload that.</p>`);continue;}
+    if(/^\s*\{/.test(text)){let o=null;try{o=JSON.parse(text);}catch(e){}
+      if(o&&o.optimatch==='sync')$('#syncMsg').innerHTML=readSync(text);else out.push(`<p>${label}${esc(importText(text))}</p>`);continue;}
+    const t=csvTable(text);if(t){tables.push(t);continue;}
+    if(/^\s*Matchup:\s*$/m.test(text)){out.push(importMatches(text));continue;}
+    if(Object.keys(parseRosters(text)).length){$('#pRost').value=text;pages=true;continue;}
+    if(parseTeamPage(text).sched.length){$('#pTeam').value=text;pages=true;continue;}
+    out.push(`<p class="warn">${label}not recognized. Start from one of the templates above and keep its header row.</p>`);}
+  if(tables.length)out.push(importTables(tables));
+  if(pages){doParse();out.push('<p>League page text was read. Check it and save it under "Or paste rosters and schedule" on this page.</p>');}
+  $('#upMsg').innerHTML=out.join('');}
+
 /* ---------- sync file from the Optimatch Sync bookmark ---------- */
+let SYNC_PICK=false; /* true after "Add another division": let the captain choose instead of repeating the usual ones */
+const syncJob=()=>{const sp=SP();return {area:(sp&&sp.area)||null,divs:SYNC_PICK||!sp?[]:['8','9'].map(f=>sp.formats[f]).filter(x=>x.us&&x.div).map(x=>({id:x.div,code:x.code||null}))};};
+/* import without asking when the file holds exactly the teams already set up here */
+function autoSync(){const o=SYNCED,sp=SP();if(!o||!sp)return false;let n=0;
+  for(const f of ['8','9']){const sel=$('#syncT'+f);if(!sel)continue;const fm=sp.formats[f];if(!fm.us)return false;
+    const hit=[...sel.options].filter(x=>{const i=x.value.indexOf('|'),id=x.value.slice(0,i),d=o.sched[id];return d&&x.value.slice(i+1)===fm.us&&(id===fm.div||(fm.code&&d.code===fm.code&&sp.area===o.area));});
+    if(hit.length!==1)return false;sel.value=hit[0].value;n++;}
+  return n>0;}
 const SYNC_BM="javascript:(function(){if(window.__optSync){window.__optSync.show();return;}var s=document.createElement('script');s.src='https://jacobacantu.github.io/Optimatch/sync.js?v='+Date.now();s.onerror=function(){alert('Optimatch Sync could not load. Check your connection and try again.');};document.body.appendChild(s);})();";
 let SYNCED=null;
 const fmtOfDiv=d=>/9B|9-Ball/i.test(d.division||'')?'9':/8B|8-Ball/i.test(d.division||'')?'8':String(d.code||'')[0]==='9'?'9':'8';
@@ -502,7 +590,7 @@ function applySync(){const o=SYNCED;if(!o)return '';
     for(const w of d.weeks||[]){const p=(w.pairs||[]).find(p=>p[0]===num||p[1]===num);if(!p)continue;const opp=r.nums[p[0]===num?p[1]:p[0]];
       if(w.date>lastReg)lastReg=w.date;if(!opp||/^bye$/i.test(opp))continue;sched.push({week:String(w.wk),date:w.date,opp,ha:p[0]===num?'home':'away'});}
     for(const w of d.weeks||[])if(!(w.pairs||[]).length&&w.date>lastReg)sched.push({week:'P',date:w.date,opp:'Playoffs',ha:''});
-    sp.formats[f]={us:c.team,teams:Object.fromEntries(Object.entries(r.teams).filter(([n])=>!/^bye$/i.test(n))),sched,div:c.div,division:d.division};}
+    sp.formats[f]={us:c.team,teams:Object.fromEntries(Object.entries(r.teams).filter(([n])=>!/^bye$/i.test(n))),sched,div:c.div,code:d.code,division:d.division};}
   const anySL={};for(const r of Object.values(o.rosters||{})){const f=fmtOfDiv(r);for(const ps of Object.values(r.teams||{}))for(const[n,v]of ps)if(v!=null&&anySL[f+'|'+n]==null)anySL[f+'|'+n]=v;}
   const batch=(o.generated||new Date().toISOString()).slice(0,10),firstSync=!sp.syncedAt;
   const keys=new Set(sp.history.map(x=>x[7]).filter(Boolean));let nRes=0,nHist=0,nDup=0,nSkip=0;
@@ -522,7 +610,7 @@ function applySync(){const o=SYNCED;if(!o)return '';
     const k0=m.date+'|'+m.home+'|'+m.away;if(keys.has(k0+'|1')){nDup++;continue;}keys.add(k0+'|1');let any=false;
     if(firstSync===false)callGames(f,games.map(g=>({us:g.h,them:g.a,usSL:g.hs??'',themSL:g.as??'',win:g.hWin})),m.date,'lg',batch);
     games.forEach((g,i)=>{if(g.hs!=null&&g.as!=null){sp.history.push([f,g.h,g.a,g.hs-g.as,g.hWin,g.hP,g.aP,k0+'|'+(i+1)]);any=true;}else nSkip++;});if(any)nHist++;}
-  sp.syncedAt=o.generated||new Date().toISOString();
+  sp.syncedAt=o.generated||new Date().toISOString();if(Object.keys(choice).length)sp.area=o.area;
   put('meta').catch(()=>{});writeLocal();refit();renderAll();
   const set=Object.entries(choice).map(([f,c])=>`${esc(c.team)} (${f}-Ball, ${sp.formats[f].sched.filter(w=>w.week!=='P').length} weeks)`).join(' and ');
   return `<p class="ok">Imported ${nHist} matches into history${nRes?` and ${nRes} of your results this session`:''}.${nDup?` ${nDup} were already in, skipped.`:''}${nSkip?` ${nSkip} games had no skill level and were left out.`:''}${set?` Set up ${set}.`:''} The model has been retrained on ${MODEL['8'].n+MODEL['9'].n} games.</p>`;}
@@ -586,12 +674,12 @@ function renderAbout(){const M8=MODEL['8'],M9=MODEL['9'];
   <p><b>The edge is modest:</b> even with a full season of data the model is only somewhat better than a coin flip per game. Use it as a tiebreaker on top of what you know about your players.</p>
   <p><b>Rules built in:</b> five games, nobody plays twice, the five players' skill levels can't total more than the cap (23), and whoever declares first alternates after the coin toss. Picks that would make the cap impossible later are blocked.</p>
   <p><b>Playoff eligibility:</b> set up for leagues that require 4 matches with the team in the session. The x/4 count comes from results entered here, and regular-season mode favors players who still need matches.</p>
-  <p><b>Roster changes:</b> add a player or change a skill level right on Match night, or paste the Rosters page again on the Team tab.</p>
+  <p><b>Roster changes:</b> add a player or change a skill level right on Match night, or sync or upload again on the Team tab.</p>
   <p><b>Guesses to check:</b> their captain is assumed to pick well; players with no skill level yet count as 3 until you edit them; the 23 cap is applied to 9-Ball too.</p>
   <p class="small mute">${shared?'Teams and results sync for everyone who can open this page.':'Teams and results are saved on this device. Use Team → Copy team file to move them.'}</p>`;}
 function init(){
   if(!SPACES[S.space])S.space=Object.keys(SPACES)[0]||null;refit();
-  seg('#fmt',v=>{S.fmt=v;R.fmt=v;R.draft=null;});seg('#mode',v=>S.mode=v);seg('#first',v=>S.first=v);seg('#sfmt',v=>{S.setupFmt=v;});
+  seg('#fmt',v=>{S.fmt=v;R.fmt=v;R.draft=null;});seg('#mode',v=>S.mode=v);seg('#first',v=>S.first=v);seg('#sfmt',v=>{S.setupFmt=v;});seg('#load',v=>{S.load=v;});
   document.querySelectorAll('#rfmt button').forEach(b=>b.onclick=()=>{R.fmt=b.dataset.v;R.draft=null;renderResults();});
   $('#opp').onchange=()=>{S.opp[S.space+S.fmt]=$('#opp').value;writeLocal();renderTonight();};
   $('#target').value=Math.round(S.target*100);$('#tval').textContent=$('#target').value+'%';
@@ -616,13 +704,25 @@ function init(){
   $('#bmLink').href=SYNC_BM||'#';$('#bmLink').onclick=e=>{e.preventDefault();$('#bmMsg').textContent='Drag this button to your bookmarks bar instead of tapping it. Then use it on your league website.';};
   $('#bmCopy').onclick=async()=>{try{await navigator.clipboard.writeText(SYNC_BM);$('#bmMsg').textContent='Bookmark code copied. Paste it as the address of a bookmark named Optimatch Sync.';}catch(e){$('#syncText').value=SYNC_BM;$('#syncText').closest('details').open=true;$('#bmMsg').textContent='Copying was blocked, so the code is in the paste box below: select it and copy, then clear the box.';}};
   const showSync=t=>{$('#syncMsg').innerHTML=readSync(t);};$('#syncMsg').onclick=e=>{if(e.target.id==='syncApply')$('#syncMsg').innerHTML=applySync();};
-  $('#syncFile').onchange=async e=>{const f=e.target.files[0];if(f)showSync(await f.text());};
   $('#syncGo').onclick=()=>showSync($('#syncText').value);
   $('#syncPaste').onclick=async()=>{let t='';try{t=await navigator.clipboard.readText();}catch(e){}
     if(t&&t.includes('"optimatch":"sync"'))showSync(t);else{const d=$('#syncText').closest('details');d.open=true;$('#syncText').focus();$('#bmMsg').textContent='No league data on the clipboard. Tap Copy sync file on the league page, then come back and paste into the box below (press and hold, Paste).';}};
-  window.addEventListener('message',e=>{let host='';try{host=new URL(e.origin).hostname;}catch(x){}
-    if(!/(^|\.)poolplayers\.com$/.test(host)||!e.data||typeof e.data.optimatchSync!=='string')return;
-    location.hash='team';showSync(e.data.optimatchSync);setTimeout(()=>$('#syncMsg').scrollIntoView({block:'center'}),100);});
+  $('#bmSetup').open=!Object.values(SPACES).some(x=>x.syncedAt);
+  $('#syncApp').hidden=!(matchMedia('(display-mode: standalone)').matches||navigator.standalone)||!/iPhone|iPad|Android|Macintosh.*Mobile/.test(navigator.userAgent);
+  const openLeague=pick=>{SYNC_PICK=pick;const a=(SP()||{}).area,w=window.open('https://league.poolplayers.com/'+(/^[\w-]+$/.test(a||'')?a+'/divisions':''),'_blank');
+    $('#bmMsg').textContent=w?'Your league website is open in another tab. Sign in if asked, then tap your Optimatch Sync bookmark there. Leave this tab open.':'Your browser blocked the new tab. Allow pop-ups for this page and try again.';};
+  $('#syncNow').onclick=()=>openLeague(false);$('#syncOther').onclick=()=>openLeague(true);
+  $('#upFile').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;readUploads(await Promise.all(fs.map(async f=>({name:f.name,text:await f.text()}))));e.target.value='';};
+  $('#upGo').onclick=()=>readUploads([{text:$('#upText').value}]);
+  document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([TPL[b.dataset.tpl]],{type:'text/csv'}));a.download='optimatch-'+b.dataset.tpl+'.csv';document.body.appendChild(a);a.click();a.remove();});
+  let lastSync='';
+  window.addEventListener('message',e=>{let u=null;try{u=new URL(e.origin);}catch(x){}
+    if(!u||u.protocol!=='https:'||!/(^|\.)poolplayers\.com$/.test(u.hostname)||!e.data)return;
+    if(e.data==='optimatch-hello'){e.source.postMessage({optimatchJob:syncJob()},e.origin);return;}
+    if(typeof e.data.optimatchSync!=='string')return;
+    e.source.postMessage('optimatch-got',e.origin);if(e.data.optimatchSync===lastSync)return;lastSync=e.data.optimatchSync;
+    S.load='sync';location.hash='team';renderTeam();$('#bmMsg').textContent='';showSync(lastSync);if(autoSync())$('#syncMsg').innerHTML=applySync();SYNC_PICK=false;
+    setTimeout(()=>$('#syncMsg').scrollIntoView({block:'center'}),100);});
   if(window.opener)try{window.opener.postMessage('optimatch-ready','*');}catch(e){}
   $('#impMatch').onclick=()=>{$('#matchMsg').innerHTML=importMatches($('#pMatch').value);};
   window.addEventListener('hashchange',route);route();renderAll();connect();cloudInit();}

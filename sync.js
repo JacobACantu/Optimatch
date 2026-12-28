@@ -17,6 +17,12 @@
   const P = document.createElement('div');
   P.style.cssText = 'position:fixed;z-index:2147483647;right:12px;bottom:12px;width:min(380px,calc(100vw - 24px));max-height:80vh;overflow:auto;background:#fff;color:#14201a;border:2px solid #0f4d34;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);font:15px/1.4 system-ui,sans-serif;padding:14px';
   document.body.appendChild(P);
+  /* ---------- when Optimatch opened this tab: ask it which divisions to read, and send the result straight back ---------- */
+  const APPO = new URL(APP).origin, opener = () => { try { return window.opener && !window.opener.closed ? window.opener : null; } catch (e) { return null; } };
+  let job = null, got = false;
+  const onApp = e => { if (e.origin !== APPO || !e.data) return; if (e.data.optimatchJob) job = e.data.optimatchJob; else if (e.data === 'optimatch-got') got = true; };
+  window.addEventListener('message', onApp);
+  if (opener()) opener().postMessage('optimatch-hello', APPO);
   const h = (t, a = {}, ...kids) => { const e = document.createElement(t); Object.assign(e, a); kids.forEach(k => e.append(k)); return e; };
   const btn = (t, f, primary) => { const b = h('button', { textContent: t, onclick: f }); b.style.cssText = `min-height:40px;padding:0 14px;margin:6px 6px 0 0;border-radius:8px;border:1px solid #0f4d34;font:600 14px system-ui;cursor:pointer;background:${primary ? '#0f4d34' : '#fff'};color:${primary ? '#fff' : '#0f4d34'}`; return b; };
   const title = h('div', { innerHTML: '<b style="font-size:17px">Optimatch Sync</b> <span style="color:#5d6b63">· ' + AREA + '</span>' });
@@ -26,7 +32,7 @@
   const log = t => { logEl.textContent = t; };
   window.__optSync = { show: () => { P.style.display = ''; } };
   const D = [], diag = (step, info) => { let snip = ''; try { snip = (fr.contentDocument && fr.contentDocument.body ? fr.contentDocument.body.innerText : '').replace(/\s+/g, ' ').slice(0, 240); } catch (e) {} D.push({ step, info, page: (() => { try { return fr.contentWindow.location.pathname; } catch (e) { return ''; } })(), snip }); };
-  const fail = msg => { body.innerHTML = ''; log(msg); window.__optSync = null; try { fr.remove(); } catch (e) {} };
+  const fail = msg => { body.innerHTML = ''; log(msg); window.__optSync = null; window.removeEventListener('message', onApp); try { fr.remove(); } catch (e) {} };
 
   /* ---------- hidden frame that browses the site like the captain would ---------- */
   const fr = h('iframe'); fr.style.cssText = 'position:fixed;left:-4000px;top:0;width:1200px;height:900px;border:0'; document.body.appendChild(fr);
@@ -99,7 +105,7 @@
   const upd = () => { const c = (box.querySelector('input:checked') || {}).value; est.textContent = !c ? 'Nothing picked yet.' : C.loaded[c] ? 'Already loaded: this only reads matches played since then (a minute or two).' : 'First time for this division: about 15 minutes (the past 12 months). Keep this page open; your screen stays on while it works.'; };
   box.onchange = upd; upd();
   body.append(filter, box, est, btn('Load this division', () => run(), true));
-  if (Object.keys(C.matches).length) body.append(btn('Get sync file from last run', finish));
+  if (Object.keys(C.matches).length) body.append(btn('Get sync file from last run', () => finish()));
 
   /* ---------- step 2: crawl ---------- */
   let stop = false, running = false, lock = null;
@@ -107,11 +113,11 @@
   const rowTxt = e => { const c = [...e.children]; return (c.length > 1 ? c.map(x => (x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ') : (e.innerText || e.textContent || '').replace(/\s+/g, ' ')).trim(); };
   const wake = async () => { try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) {} };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && running) wake(); });
-  async function run() {
-    C.codes = [...box.querySelectorAll('input:checked')].map(i => i.value); if (!C.codes.length) { log('Pick a division first.'); return; }
+  async function run(codes) {
+    C.codes = codes || [...box.querySelectorAll('input:checked')].map(i => i.value); if (!C.codes.length) { log('Pick a division first.'); return; }
     running = true; await wake();
     saveC(); body.innerHTML = ''; const bar = h('div', { style: 'height:10px;background:#e7ece8;border-radius:6px;overflow:hidden;margin:8px 0' }, h('div', { style: 'height:100%;width:0;background:#0f4d34' }));
-    body.append(bar, btn('Pause', () => { stop = true; log('Pausing after this page… Tap Optimatch Sync again later to continue.'); }), btn('Get sync file now', finish));
+    body.append(bar, btn('Pause', () => { stop = true; log('Pausing after this page… Tap Optimatch Sync again later to continue.'); }), btn('Get sync file now', () => finish()));
     const setBar = f => { bar.firstChild.style.width = Math.round(f * 100) + '%'; };
     /* schedules and rosters, session by session, until sessions are older than the window */
     for (const { s, divs: all } of bySession) {
@@ -168,11 +174,11 @@
     }
     saveC();
     running = false; try { lock && lock.release(); } catch (e) {}
-    if (!stop) { C.codes.forEach(c => { if (Object.values(C.matches).some(m => (C.sched[m.div] || {}).code === c)) C.loaded[c] = today; }); saveC(); setBar(1); finish(); } else { stop = false; body.append(btn('Resume', () => run(), true)); }
+    if (!stop) { C.codes.forEach(c => { if (Object.values(C.matches).some(m => (C.sched[m.div] || {}).code === c)) C.loaded[c] = today; }); saveC(); setBar(1); finish(true); } else { stop = false; body.append(btn('Resume', () => run(C.codes), true)); }
   }
 
   /* ---------- step 3: hand the data to the app ---------- */
-  function finish() {
+  function finish(send) {
     const out = { optimatch: 'sync', v: 1, area: AREA, generated: new Date().toISOString(), matches: C.matches, rosters: C.rosters, sched: C.sched };
     const json = JSON.stringify(out), kb = Math.round(json.length / 1024);
     const report = JSON.stringify({ optimatchReport: 1, area: AREA, codes: C.codes, D }, null, 1);
@@ -185,19 +191,33 @@
     }
     body.innerHTML = `<p style="margin:8px 0">Done: ${Object.keys(C.matches).length} matches and ${Object.keys(C.rosters).length} division rosters (${kb} KB). Tap Send to Optimatch, or copy or download it and add it on Optimatch\'s Team tab.</p>`;
     const ta = h('textarea', { value: json, readOnly: true }); ta.style.cssText = 'width:100%;height:70px;font-size:11px';
-    const send = btn('Send to Optimatch', () => {
+    const sendBtn = btn('Send to Optimatch', () => {
       try { navigator.clipboard.writeText(json).catch(() => {}); } catch (e) {}
       const w = window.open(APP + '#team', 'optimatch'); if (!w) { log('Your browser blocked the new tab. Use Copy sync file instead.'); return; }
       const ready = e => { if (e.source === w && e.data === 'optimatch-ready') { w.postMessage({ optimatchSync: json }, new URL(APP).origin); window.removeEventListener('message', ready); log('Sent. Finish in the Optimatch tab: pick your team and tap Import.'); } };
       window.addEventListener('message', ready); log('Opening Optimatch…');
     }, true);
-    body.append(ta, send,
+    body.append(ta, sendBtn,
       btn('Copy sync file', async () => { try { await navigator.clipboard.writeText(json); log('Copied. Paste it into Optimatch.'); } catch (e) { ta.select(); document.execCommand('copy'); log('Copied.'); } }, true),
       btn('Download sync file', () => { const a = h('a', { href: URL.createObjectURL(new Blob([json], { type: 'application/json' })), download: `optimatch-sync-${AREA}-${today}.json` }); document.body.append(a); a.click(); a.remove(); }));
     log('Your league password is never read or sent anywhere. This file only holds match results and rosters.');
+    if (send && opener()) sendBack(json);
+  }
+  /* A phone may have put the Optimatch tab to sleep, so keep offering the data until it answers; the buttons stay as a fallback. */
+  async function sendBack(json) {
+    got = false; log('Sending to Optimatch…');
+    for (let i = 0; i < 150 && !got && opener(); i++) { opener().postMessage({ optimatchSync: json }, APPO); await sleep(2000); if (i === 2 && !got) log('Switch back to your Optimatch tab to finish. If nothing shows there, use the buttons above.'); }
+    if (!got) return;
+    body.innerHTML = '<p style="margin:8px 0"><b>Done.</b> Your data is in Optimatch.</p>';
+    body.append(btn('Back to Optimatch', () => window.close(), true)); log('You can close this tab.');
   }
   window.__optSync.run = run; window.__optSync.cache = () => C;
-  if (window.__optSyncAuto) { box.querySelectorAll('input').forEach(i => { i.checked = window.__optSyncAuto.includes(i.value); }); run(); } /* test hook */
+  if (window.__optSyncAuto) { box.querySelectorAll('input').forEach(i => { i.checked = window.__optSyncAuto.includes(i.value); }); run(); return; } /* test hook */
+  if (job && job.divs && job.divs.length) {
+    const codes = [...new Set(job.divs.map(j => current.find(d => d.id === String(j.id)) || (job.area === AREA && j.code && current.find(d => d.code === j.code))).filter(Boolean).map(d => d.code))];
+    if (codes.length) { run(codes); return; }
+    log('Your usual division isn\'t in the current session. Pick the new one.'); return;
+  }
   log('Ready.');
 } catch (e) { window.__optSync = null; const p = document.createElement('div'); p.style.cssText = 'position:fixed;z-index:2147483647;left:12px;right:12px;bottom:12px;background:#fff;color:#14201a;border:2px solid #a33;border-radius:12px;padding:14px;font:15px system-ui'; p.textContent = 'Optimatch Sync hit a problem: ' + (e && e.message || e) + '. Reload this page and tap Optimatch Sync again. If it keeps happening, send this message to your captain.'; p.onclick = () => p.remove(); document.body.appendChild(p); }
 })();
