@@ -578,7 +578,7 @@ function readSync(t){let o;try{o=JSON.parse(t)}catch(e){o=null;}
   const pick={};for(const f of ['8','9']){const fd=divs.filter(d=>d.f===f),live=fd.filter(d=>d.max>=t0);pick[f]=live.length?live:fd.sort((a,b)=>b.max.localeCompare(a.max)).slice(0,1);}
   const ms=Object.values(o.matches),nG=ms.reduce((s,m)=>s+(m.games||[]).length,0);
   SYNCED=o;
-  const sel=f=>{const cur=F(f).us;const opts=pick[f].flatMap(d=>Object.keys(d.rost.teams).filter(n=>!/^bye$/i.test(n)).sort().map(n=>`<option value="${esc(d.id+'|'+n)}" ${n===cur?'selected':''}>${esc(n)} · ${esc(d.division)} (${esc(d.session||'')})</option>`));
+  const sel=f=>{const cur=F(f).us;const opts=pick[f].flatMap(d=>Object.keys(d.rost.teams).filter(n=>!/^bye(\s+[\d/]+)?$/i.test(n)).sort().map(n=>`<option value="${esc(d.id+'|'+n)}" ${n===cur?'selected':''}>${esc(n)} · ${esc(d.division)} (${esc(d.session||'')})</option>`));
     return opts.length?`<label for="syncT${f}">Your ${f}-Ball team</label><select id="syncT${f}"><option value="">${cur?'Keep current setup':'Pick your team (or skip '+f+'-Ball)'}</option>${opts.join('')}</select>`:`<p class="mute">No ${f}-Ball division in this file.</p>`;};
   return `<p class="ok">Found ${ms.length} matches (${nG} games) from ${new Set(Object.values(o.sched||{}).map(d=>d.session)).size} sessions, synced ${esc((o.generated||'').slice(0,10))}.</p>${sel('8')}${sel('9')}
     <div class="row"><button class="btn" id="syncApply">Import into ${esc(SP()?.name||'a new team')}</button></div>`;}
@@ -590,9 +590,9 @@ function applySync(){const o=SYNCED;if(!o)return '';
   for(const[f,c]of Object.entries(choice)){const d=o.sched[c.div],r=o.rosters[c.div],num=+Object.keys(r.nums||{}).find(n=>r.nums[n]===c.team);
     const sched=[];let lastReg='';
     for(const w of d.weeks||[]){const p=(w.pairs||[]).find(p=>p[0]===num||p[1]===num);if(!p)continue;const opp=r.nums[p[0]===num?p[1]:p[0]];
-      if(w.date>lastReg)lastReg=w.date;if(!opp||/^bye$/i.test(opp))continue;sched.push({week:String(w.wk),date:w.date,opp,ha:p[0]===num?'home':'away'});}
+      if(w.date>lastReg)lastReg=w.date;if(!opp||/^bye(\s+[\d/]+)?$/i.test(opp))continue;sched.push({week:String(w.wk),date:w.date,opp,ha:p[0]===num?'home':'away'});}
     for(const w of d.weeks||[])if(!(w.pairs||[]).length&&w.date>lastReg)sched.push({week:'P',date:w.date,opp:'Playoffs',ha:''});
-    sp.formats[f]={us:c.team,teams:Object.fromEntries(Object.entries(r.teams).filter(([n])=>!/^bye$/i.test(n))),sched,div:c.div,code:d.code,division:d.division};}
+    sp.formats[f]={us:c.team,teams:Object.fromEntries(Object.entries(r.teams).filter(([n])=>!/^bye(\s+[\d/]+)?$/i.test(n))),sched,div:c.div,code:d.code,division:d.division};}
   const anySL={};for(const r of Object.values(o.rosters||{})){const f=fmtOfDiv(r);for(const ps of Object.values(r.teams||{}))for(const[n,v]of ps)if(v!=null&&anySL[f+'|'+n]==null)anySL[f+'|'+n]=v;}
   const batch=(o.generated||new Date().toISOString()).slice(0,10),firstSync=!sp.syncedAt;
   const keys=histKeys(sp);let nRes=0,nHist=0,nDup=0,nSkip=0;
