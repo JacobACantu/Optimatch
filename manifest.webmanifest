@@ -6,7 +6,7 @@
  "display": "standalone",
  "background_color": "#0f4d34",
  "theme_color": "#0f4d34",
- "description": "Put-up planner for pool league captains",
+ "description": "Put-up planner for pool league captains. 23-point lineup compatible.",
  "icons": [
   {
    "src": "icons/icon-192.png",
